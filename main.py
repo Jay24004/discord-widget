@@ -30,7 +30,7 @@ DB_PASSWORD = os.getenv("POSTGRESS_PASSWORD")
 
 # Scope setups
 DISCORD_SCOPE = "identify sdk.social_layer_presence"
-SPOTIFY_SCOPE = "user-read-private user-read-email"
+SPOTIFY_SCOPE = "user-read-private user-top-read user-read-recently-played user-read-currently-playing user-read-playback-state user-modify-playback-state"
 
 # Premium CSS supporting both Discord Blurple and Spotify Green
 CSS_STYLING = """
@@ -486,6 +486,206 @@ h1 {
     align-items: center;
     gap: 0.4rem;
 }
+
+/* Playback Widget */
+.playback-card {
+    grid-column: span 2;
+    background: linear-gradient(135deg, rgba(29, 185, 84, 0.1) 0%, rgba(21, 24, 41, 0.8) 100%);
+    border: 1px solid rgba(29, 185, 84, 0.15);
+    border-radius: 12px;
+    padding: 1.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+    margin-bottom: 1.5rem;
+}
+.playback-info {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex: 1;
+}
+.playback-cover {
+    width: 48px;
+    height: 48px;
+    border-radius: 6px;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.4);
+}
+.playback-details h4 {
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin-bottom: 0.15rem;
+    color: #ffffff;
+}
+.playback-details p {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+}
+.playback-progress-container {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    max-width: 320px;
+}
+.progress-bar-bg {
+    height: 4px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 2px;
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+}
+.progress-bar-fill {
+    height: 100%;
+    background: var(--spotify-green);
+    border-radius: 2px;
+}
+.time-label {
+    font-size: 0.7rem;
+    font-family: monospace;
+    color: var(--text-muted);
+}
+.playback-controls {
+    display: flex;
+    align-items: center;
+}
+.btn-control {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border-light);
+    color: #ffffff;
+    border-radius: 50%;
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.btn-control:hover {
+    background: var(--spotify-green);
+    color: #000000;
+    border-color: var(--spotify-green);
+    transform: scale(1.05);
+}
+.stats-title {
+    font-size: 1.15rem;
+    font-weight: 700;
+    margin: 2.25rem 0 1rem 0;
+    color: #ffffff;
+    border-bottom: 1px solid var(--border-light);
+    padding-bottom: 0.5rem;
+    text-align: left;
+}
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.85rem;
+    margin-bottom: 1.75rem;
+}
+@media (max-width: 768px) {
+    .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+@media (max-width: 480px) {
+    .stats-grid {
+        grid-template-columns: 1fr;
+    }
+}
+.stat-box {
+    background: var(--bg-inner);
+    border: 1px solid var(--border-light);
+    border-radius: 8px;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    text-align: left;
+}
+.stat-label {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+}
+.stat-value {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #ffffff;
+}
+.tracks-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.25rem;
+    margin-bottom: 1rem;
+}
+@media (max-width: 768px) {
+    .tracks-row {
+        grid-template-columns: 1fr;
+    }
+}
+.tracks-column-card {
+    background: var(--bg-inner);
+    border: 1px solid var(--border-light);
+    border-radius: 12px;
+    padding: 1.25rem;
+}
+.track-item {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.6rem 0;
+    border-bottom: 1px solid rgba(255,255,255,0.03);
+}
+.track-item:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+.track-rank {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    width: 18px;
+    text-align: center;
+}
+.track-img {
+    width: 36px;
+    height: 36px;
+    border-radius: 4px;
+    object-fit: cover;
+}
+.track-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    flex: 1;
+    overflow: hidden;
+}
+.track-name {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.track-artists {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.track-meta {
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    font-family: monospace;
+}
 """
 
 def render_config_needed(missing):
@@ -652,7 +852,374 @@ def render_error(error_message):
     </html>
     """
 
-def render_dashboard(discord_account, spotify_account):
+# --- Formatters and Helpers for Spotify Statistics ---
+def format_seconds(secs):
+    if not secs:
+        return "0m"
+    hours = secs // 3600
+    minutes = (secs % 3600) // 60
+    if hours > 0:
+        return f"{hours}h {minutes}m"
+    return f"{minutes}m"
+
+def format_ms(ms):
+    if not ms:
+        return "0:00"
+    secs = ms // 1000
+    minutes = secs // 60
+    seconds = secs % 60
+    return f"{minutes}:{seconds:02d}"
+
+def format_played_at(iso_str):
+    try:
+        clean_str = iso_str.replace("Z", "+00:00")
+        dt = datetime.fromisoformat(clean_str)
+        now = datetime.now(timezone.utc)
+        diff = now - dt
+        diff_secs = int(diff.total_seconds())
+        if diff_secs < 60:
+            return "Just now"
+        elif diff_secs < 3600:
+            return f"{diff_secs // 60}m ago"
+        elif diff_secs < 86400:
+            return f"{diff_secs // 3600}h ago"
+        else:
+            return f"{diff.days}d ago"
+    except Exception:
+        return iso_str[:16].replace("T", " ")
+
+async def get_valid_spotify_token(db_pool, user_uuid):
+    row = await db_pool.fetchrow(
+        """
+        SELECT a.id, t.access_token, t.refresh_token, t.expires_at
+        FROM oauth_accounts a
+        JOIN oauth_tokens t ON a.id = t.account_id
+        WHERE a.user_id = $1 AND a.provider = 'spotify';
+        """,
+        user_uuid
+    )
+    if not row:
+        return None
+    access_token = row['access_token']
+    expires_at = row['expires_at']
+    refresh_token = row['refresh_token']
+    
+    now = datetime.now(timezone.utc)
+    if expires_at and now >= expires_at - timedelta(seconds=30):
+        if refresh_token:
+            print("Spotify token expired. Refreshing automatically...")
+            token_url = "https://accounts.spotify.com/api/token"
+            auth_bytes = f"{SPOTIFY_CLIENT_ID}:{SPOTIFY_CLIENT_SECRET}".encode("utf-8")
+            auth_header = base64.b64encode(auth_bytes).decode("utf-8")
+            headers = {
+                "Authorization": f"Basic {auth_header}",
+                "Content-Type": "application/x-www-form-urlencoded"
+            }
+            data = {
+                "grant_type": "refresh_token",
+                "refresh_token": refresh_token
+            }
+            async with ClientSession() as session:
+                async with session.post(token_url, data=data, headers=headers) as resp:
+                    if resp.status == 200:
+                        res = await resp.json()
+                        new_access = res.get("access_token")
+                        new_refresh = res.get("refresh_token") or refresh_token
+                        new_expires = datetime.now(timezone.utc) + timedelta(seconds=res.get("expires_in", 3600))
+                        await db_pool.execute(
+                            """
+                            UPDATE oauth_tokens
+                            SET access_token = $1, refresh_token = $2, expires_at = $3, updated_at = NOW()
+                            WHERE account_id = $4;
+                            """,
+                            new_access,
+                            new_refresh,
+                            new_expires,
+                            row['id']
+                        )
+                        return new_access
+        return None
+    return access_token
+
+async def get_valid_discord_token(db_pool, user_uuid):
+    row = await db_pool.fetchrow(
+        """
+        SELECT a.id, t.access_token, t.refresh_token, t.expires_at
+        FROM oauth_accounts a
+        JOIN oauth_tokens t ON a.id = t.account_id
+        WHERE a.user_id = $1 AND a.provider = 'discord';
+        """,
+        user_uuid
+    )
+    if not row:
+        return None
+    access_token = row['access_token']
+    expires_at = row['expires_at']
+    refresh_token = row['refresh_token']
+    
+    now = datetime.now(timezone.utc)
+    if expires_at and now >= expires_at - timedelta(seconds=30):
+        if refresh_token:
+            print("Discord token expired. Refreshing automatically...")
+            token_url = "https://discord.com/api/v10/oauth2/token"
+            data = {
+                "client_id": DISCORD_ID,
+                "client_secret": DISCORD_SECRET,
+                "grant_type": "refresh_token",
+                "refresh_token": refresh_token
+            }
+            headers = {"Content-Type": "application/x-www-form-urlencoded"}
+            async with ClientSession() as session:
+                async with session.post(token_url, data=data, headers=headers) as resp:
+                    if resp.status == 200:
+                        res = await resp.json()
+                        new_access = res.get("access_token")
+                        new_refresh = res.get("refresh_token") or refresh_token
+                        new_expires = datetime.now(timezone.utc) + timedelta(seconds=res.get("expires_in", 3600))
+                        await db_pool.execute(
+                            """
+                            UPDATE oauth_tokens
+                            SET access_token = $1, refresh_token = $2, expires_at = $3, updated_at = NOW()
+                            WHERE account_id = $4;
+                            """,
+                            new_access,
+                            new_refresh,
+                            new_expires,
+                            row['id']
+                        )
+                        return new_access
+        return None
+    return access_token
+
+async def fetch_spotify_live_data(access_token):
+    headers = {"Authorization": f"Bearer {access_token}"}
+    async with ClientSession() as session:
+        currently_playing = None
+        try:
+            async with session.get("https://api.spotify.com/v1/me/player/currently-playing", headers=headers) as resp:
+                if resp.status == 200:
+                    currently_playing = await resp.json()
+        except Exception as e:
+            print(f"Error fetching currently playing: {e}")
+            
+        top_tracks = None
+        try:
+            async with session.get("https://api.spotify.com/v1/me/top/tracks?limit=5", headers=headers) as resp:
+                if resp.status == 200:
+                    top_tracks = await resp.json()
+        except Exception as e:
+            print(f"Error fetching top tracks: {e}")
+            
+        recently_played = None
+        try:
+            async with session.get("https://api.spotify.com/v1/me/player/recently-played?limit=5", headers=headers) as resp:
+                if resp.status == 200:
+                    recently_played = await resp.json()
+        except Exception as e:
+            print(f"Error fetching recently played: {e}")
+            
+        return currently_playing, top_tracks, recently_played
+
+async def fetch_spotify_db_stats(db_pool, spotify_account_uuid):
+    if not db_pool:
+        return None
+    try:
+        stats = await db_pool.fetchrow(
+            """
+            SELECT s.*, 
+                   t.name AS track_name, t.album_cover AS track_cover,
+                   art.name AS artist_name
+            FROM spotify_statistics s
+            LEFT JOIN spotify_tracks t ON s.favorite_track_id = t.spotify_id
+            LEFT JOIN spotify_artists art ON s.favorite_artist_id = art.spotify_id
+            WHERE s.account_id = $1;
+            """,
+            spotify_account_uuid
+        )
+        return stats
+    except Exception as e:
+        print(f"Error fetching Spotify DB stats: {e}")
+        return None
+
+def render_playback_widget_html(playback):
+    if not playback:
+        return """
+        <div class="playback-card" style="opacity: 0.7;">
+            <div class="playback-info">
+                <div class="profile-fallback" style="width: 36px; height: 36px; border-radius: 4px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.03);">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2"><path d="M11 18l-8-6 8-6v12zM21 18l-8-6 8-6v12z"/></svg>
+                </div>
+                <div class="playback-details">
+                    <h4 style="font-size: 0.85rem; color: var(--text-secondary);">Player Offline</h4>
+                    <p style="font-size: 0.7rem; color: var(--text-muted);">No active Spotify playback detected.</p>
+                </div>
+            </div>
+        </div>
+        """
+        
+    item = playback.get("item")
+    if not item:
+        return """
+        <div class="playback-card" style="opacity: 0.7;">
+            <div class="playback-info">
+                <div class="playback-details">
+                    <h4 style="font-size: 0.85rem; color: var(--text-secondary);">Non-Track Playback</h4>
+                    <p style="font-size: 0.7rem; color: var(--text-muted);">Podcast or advertisement playing.</p>
+                </div>
+            </div>
+        </div>
+        """
+        
+    track_name = item.get("name", "Unknown Track")
+    artists = ", ".join([a.get("name", "Unknown Artist") for a in item.get("artists", [])])
+    album = item.get("album", {})
+    images = album.get("images", [])
+    cover_url = images[-1].get("url") if images else "" 
+    duration_ms = item.get("duration_ms", 0)
+    progress_ms = playback.get("progress_ms", 0)
+    is_playing = playback.get("is_playing", False)
+    
+    progress_pct = (progress_ms / duration_ms * 100) if duration_ms > 0 else 0
+    
+    play_icon_svg = """<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>""" if is_playing else """<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="margin-left: 2px;"><polygon points="5 3 19 12 5 21 5 3"/></svg>"""
+    cover_html = f'<img class="playback-cover" style="width: 36px; height: 36px;" src="{cover_url}" alt="Cover">' if cover_url else '<div class="profile-fallback" style="width: 36px; height: 36px; border-radius: 4px;"></div>'
+    
+    return f"""
+    <div class="playback-card">
+        <div class="playback-info">
+            {cover_html}
+            <div class="playback-details" style="flex: 1; overflow: hidden; text-align: left;">
+                <h4 style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px;">{track_name}</h4>
+                <p style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px;">{artists}</p>
+            </div>
+            <div class="playback-progress-container" style="flex: 2; margin-left: 1rem;">
+                <span class="time-label">{format_ms(progress_ms)}</span>
+                <div class="progress-bar-bg">
+                    <div class="progress-bar-fill" style="width: {progress_pct}%;"></div>
+                </div>
+                <span class="time-label">{format_ms(duration_ms)}</span>
+            </div>
+        </div>
+        <div class="playback-controls">
+            <button class="btn-control" id="play-toggle-btn" onclick="togglePlayback()">
+                {play_icon_svg}
+            </button>
+        </div>
+    </div>
+    """
+
+def render_db_stats_grid_html(stats):
+    if not stats:
+        stats = {}
+        
+    listening_time = format_seconds(stats.get("total_listening_seconds", 0))
+    plays = stats.get("total_plays", 0)
+    fav_artist = stats.get("artist_name", "N/A")
+    fav_track = stats.get("track_name", "N/A")
+    session = format_seconds(stats.get("longest_session_seconds", 0))
+    c_streak = stats.get("current_streak", 0)
+    l_streak = stats.get("longest_streak", 0)
+    songs = stats.get("songs_explored", 0)
+    genre = stats.get("favorite_genre", "N/A")
+    
+    return f"""
+    <div class="stats-grid">
+        <div class="stat-box">
+            <span class="stat-label">Listening Time</span>
+            <span class="stat-value">{listening_time}</span>
+        </div>
+        <div class="stat-box">
+            <span class="stat-label">Total Plays</span>
+            <span class="stat-value">{plays}</span>
+        </div>
+        <div class="stat-box">
+            <span class="stat-label">Favorite Artist</span>
+            <span class="stat-value" style="font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;" title="{fav_artist}">{fav_artist}</span>
+        </div>
+        <div class="stat-box">
+            <span class="stat-label">Favorite Track</span>
+            <span class="stat-value" style="font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;" title="{fav_track}">{fav_track}</span>
+        </div>
+        <div class="stat-box">
+            <span class="stat-label">Longest Session</span>
+            <span class="stat-value">{session}</span>
+        </div>
+        <div class="stat-box">
+            <span class="stat-label">Streaks</span>
+            <span class="stat-value">{c_streak} <span style="font-size: 0.75rem; color: var(--text-muted); font-weight: normal;">/ {l_streak}d</span></span>
+        </div>
+        <div class="stat-box">
+            <span class="stat-label">Unique Songs</span>
+            <span class="stat-value">{songs}</span>
+        </div>
+        <div class="stat-box">
+            <span class="stat-label">Favorite Genre</span>
+            <span class="stat-value" style="font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;" title="{genre}">{genre}</span>
+        </div>
+    </div>
+    """
+
+def render_recently_played_html(recently_played):
+    if not recently_played or not recently_played.get("items"):
+        return """
+        <div style="padding: 1.5rem; text-align: center; color: var(--text-muted); font-size: 0.85rem;">
+            No recently played tracks found.
+        </div>
+        """
+    html = ""
+    for item in recently_played.get("items", [])[:5]:
+        track = item.get("track", {})
+        track_name = track.get("name", "Unknown Track")
+        artists = ", ".join([a.get("name", "Unknown Artist") for a in track.get("artists", [])])
+        album = track.get("album", {})
+        images = album.get("images", [])
+        cover_url = images[-1].get("url") if images else "" 
+        played_at_str = format_played_at(item.get("played_at", ""))
+        
+        cover_html = f'<img class="track-img" src="{cover_url}" alt="Cover">' if cover_url else '<div class="profile-fallback" style="width: 36px; height: 36px; border-radius: 4px;"></div>'
+        html += f"""
+        <div class="track-item">
+            {cover_html}
+            <div class="track-info" style="text-align: left;">
+                <span class="track-name">{track_name}</span>
+                <span class="track-artists">{artists}</span>
+            </div>
+            <span class="track-meta">{played_at_str}</span>
+        </div>
+        """
+    return html
+
+def render_top_tracks_html(top_tracks):
+    if not top_tracks or not top_tracks.get("items"):
+        return """
+        <div style="padding: 1.5rem; text-align: center; color: var(--text-muted); font-size: 0.85rem;">
+            No top tracks available.
+        </div>
+        """
+    html = ""
+    for idx, track in enumerate(top_tracks.get("items", [])[:5]):
+        track_name = track.get("name", "Unknown Track")
+        artists = ", ".join([a.get("name", "Unknown Artist") for a in track.get("artists", [])])
+        album = track.get("album", {})
+        images = album.get("images", [])
+        cover_url = images[-1].get("url") if images else ""
+        duration_ms = track.get("duration_ms", 0)
+        
+        cover_html = f'<img class="track-img" src="{cover_url}" alt="Cover">' if cover_url else '<div class="profile-fallback" style="width: 36px; height: 36px; border-radius: 4px;"></div>'
+        html += f"""
+        <div class="track-item">
+            <span class="track-rank">#{idx+1}</span>
+            {cover_html}
+            <div class="track-info" style="text-align: left;">
+                <span class="track-name">{track_name}</span>
+                <span class="track-artists">{artists}</span>
+            </div>
+            <span class="track-meta">{format_ms(duration_ms)}</span>
+        </div>
+        """
+    return html
+
+def render_dashboard(discord_account, spotify_account, db_stats=None, current_playback=None, top_tracks=None, recently_played=None):
     # Discord Profile Data
     discord_name = discord_account.get("display_name", "Discord User")
     discord_avatar = discord_account.get("avatar_url")
@@ -841,11 +1408,65 @@ def render_dashboard(discord_account, spotify_account):
                 </div>
                 """ if spotify_connected else ""}
             </div>
+
+            {f"""
+            <!-- Spotify Statistics Section -->
+            <div class="stats-title">Spotify Listening Insights</div>
+            
+            <!-- Playback Widget -->
+            {render_playback_widget_html(current_playback)}
+            
+            <!-- Database Stats Grid -->
+            {render_db_stats_grid_html(db_stats)}
+            
+            <!-- Lists (Recent & Top) -->
+            <div class="tracks-row">
+                <div class="tracks-column-card">
+                    <div class="section-title" style="color: var(--spotify-green);">Recently Played</div>
+                    {render_recently_played_html(recently_played)}
+                </div>
+                <div class="tracks-column-card">
+                    <div class="section-title" style="color: var(--spotify-green);">Top Tracks (All Time)</div>
+                    {render_top_tracks_html(top_tracks)}
+                </div>
+            </div>
+            """ if spotify_connected else ""}
         </div>
         
         <div class="toast" id="toast">Copied to clipboard!</div>
         
         <script>
+            function togglePlayback() {{
+                const btn = document.getElementById('play-toggle-btn');
+                if (!btn) return;
+                btn.disabled = true;
+                btn.style.opacity = '0.5';
+                
+                fetch('/player/toggle', {{ method: 'POST' }})
+                    .then(response => {{
+                        if (!response.ok) {{
+                            throw new Error('Toggle request failed');
+                        }}
+                        return response.json();
+                    }})
+                    .then(data => {{
+                        if (data.success) {{
+                            showToast('Playback: ' + data.action);
+                            setTimeout(() => window.location.reload(), 1000);
+                        }} else {{
+                            showToast('Failed to toggle playback');
+                        }}
+                    }})
+                    .catch(err => {{
+                        console.error(err);
+                        showToast('Error toggling playback');
+                    }})
+                    .finally(() => {{
+                        btn.disabled = false;
+                        btn.style.opacity = '1';
+                    }});
+            }}
+
             function copyToken(elementId) {{
                 const tokenBox = document.getElementById(elementId);
                 if (!tokenBox) return;
@@ -940,6 +1561,10 @@ async def close_db(app):
 
 # HTTP Handlers
 async def index_handler(request):
+    # 0. Check if this is an OAuth callback landing on root '/'
+    if "code" in request.query and "state" in request.query:
+        return await callback_handler(request)
+        
     # 1. Config Check
     missing = []
     if not SPOTIFY_CLIENT_ID or not SPOTIFY_CLIENT_SECRET:
@@ -972,6 +1597,9 @@ async def index_handler(request):
         
     # 3. Fetch Linked Accounts from DB
     try:
+        # Verify Discord and trigger auto refresh if needed
+        discord_access = await get_valid_discord_token(db_pool, user_uuid)
+        
         discord_row = await db_pool.fetchrow(
             """
             SELECT a.provider_user_id, a.display_name, a.avatar_url, t.access_token, t.refresh_token, t.expires_at
@@ -988,19 +1616,42 @@ async def index_handler(request):
             response.del_cookie('user_session_id')
             return response
             
+        # Verify Spotify and trigger auto refresh if needed
+        spotify_access = await get_valid_spotify_token(db_pool, user_uuid)
+        
         spotify_row = await db_pool.fetchrow(
             """
-            SELECT a.provider_user_id, a.display_name, a.avatar_url, t.access_token, t.refresh_token, t.expires_at
+            SELECT a.id, a.provider_user_id, a.display_name, a.avatar_url, t.access_token, t.refresh_token, t.expires_at
             FROM oauth_accounts a
             LEFT JOIN oauth_tokens t ON a.id = t.account_id
             WHERE a.user_id = $1 AND a.provider = 'spotify';
             """,
             user_uuid
         )
+        
+        db_stats = None
+        current_playback = None
+        top_tracks = None
+        recently_played = None
+        
+        if spotify_row and spotify_access:
+            db_stats = await fetch_spotify_db_stats(db_pool, spotify_row['id'])
+            current_playback, top_tracks, recently_played = await fetch_spotify_live_data(spotify_access)
+            
     except Exception as e:
         return web.Response(text=render_db_error(f"Query error: {e}"), content_type="text/html")
         
-    return web.Response(text=render_dashboard(discord_row, spotify_row), content_type="text/html")
+    return web.Response(
+        text=render_dashboard(
+            discord_row, 
+            spotify_row, 
+            db_stats=db_stats, 
+            current_playback=current_playback, 
+            top_tracks=top_tracks, 
+            recently_played=recently_played
+        ), 
+        content_type="text/html"
+    )
 
 async def login_discord_handler(request):
     discord_auth_url = "https://discord.com/oauth2/authorize?" + urllib.parse.urlencode({
@@ -1322,6 +1973,51 @@ async def logout_handler(request):
     response.del_cookie('user_session_id')
     return response
 
+async def player_toggle_handler(request):
+    user_session_id = request.cookies.get('user_session_id')
+    if not user_session_id:
+        return web.json_response({"error": "Unauthorized"}, status=401)
+    try:
+        user_uuid = uuid.UUID(user_session_id)
+    except ValueError:
+        return web.json_response({"error": "Invalid session"}, status=400)
+        
+    db_pool = request.app.get('db_pool')
+    if not db_pool or isinstance(db_pool, Exception):
+        return web.json_response({"error": "Database is offline"}, status=500)
+        
+    token = await get_valid_spotify_token(db_pool, user_uuid)
+    if not token:
+        return web.json_response({"error": "Spotify not connected"}, status=400)
+        
+    headers = {"Authorization": f"Bearer {token}"}
+    async with ClientSession() as session:
+        is_playing = False
+        try:
+            async with session.get("https://api.spotify.com/v1/me/player/currently-playing", headers=headers) as cp_resp:
+                if cp_resp.status == 200:
+                    cp_state = await cp_resp.json()
+                    is_playing = cp_state.get("is_playing", False)
+        except Exception:
+            pass
+            
+        if is_playing:
+            try:
+                async with session.put("https://api.spotify.com/v1/me/player/pause", headers=headers) as pause_resp:
+                    status = pause_resp.status
+            except Exception:
+                status = 500
+            action = "paused"
+        else:
+            try:
+                async with session.put("https://api.spotify.com/v1/me/player/play", headers=headers) as play_resp:
+                    status = play_resp.status
+            except Exception:
+                status = 500
+            action = "playing"
+            
+    return web.json_response({"success": True, "action": action, "status": status})
+
 # Main entrypoint
 def main():
     app = web.Application()
@@ -1337,6 +2033,7 @@ def main():
     app.router.add_get('/callback', callback_handler)
     app.router.add_get('/refresh/{provider}', refresh_handler)
     app.router.add_get('/logout', logout_handler)
+    app.router.add_post('/player/toggle', player_toggle_handler)
     
     print(f"Starting Unified Auth Server on http://localhost:{PORT}")
     print(f"PostgreSQL target host: {DB_HOST}:{DB_PORT}")
