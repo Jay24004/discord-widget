@@ -11,7 +11,8 @@ SPOTIFY_CLIENT_SECRET = os.getenv("SPOTIFY_CLIENT_SECRET")
 SPOTIFY_REDIRECT_URI = os.getenv("SPOTIFY_REDIRECT_URI", "http://localhost:8080/callback")
 
 DISCORD_ID = os.getenv("DISCORD_ID") or "1524093183640993922"
-DISCORD_SECRET = os.getenv("DISCORD_SECRET") or os.getenv("DISCORD_TOKEN")
+DISCORD_SECRET = os.getenv("DISCORD_SECRET")
+DISCORD_TOKEN = os.getenv("DISCORD_TOKEN")
 DISCORD_REDIRECT_URI = os.getenv("DISCORD_REDIRECT_URI") or "http://localhost:8080/callback"
 
 PORT = int(os.getenv("PORT", 8080))

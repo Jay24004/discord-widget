@@ -7,11 +7,9 @@ from templates.helpers import (
 )
 
 def render_dashboard(discord_account, spotify_account, db_stats=None, current_playback=None, top_tracks=None, recently_played=None):
-    # Discord Profile Badge
+    # Discord Profile Badge (sensitive token displays removed)
     d_name = discord_account.get("display_name", "Discord User")
     d_avatar = discord_account.get("avatar_url") or "https://cdn.discordapp.com/embed/avatars/0.png"
-    d_access = discord_account.get("access_token", "")
-    d_refresh = discord_account.get("refresh_token") or "N/A"
     
     discord_badge = f"""
     <div class="card" style="margin-bottom: 1rem;">
@@ -25,22 +23,13 @@ def render_dashboard(discord_account, spotify_account, db_stats=None, current_pl
             </div>
             <a href="/logout" class="btn btn-secondary" style="padding: 0.4rem 0.8rem; font-size: 0.8rem;">Logout</a>
         </div>
-        <details>
-            <summary>Show Discord Tokens (Encrypted in DB)</summary>
-            <div class="token-box">
-                <div><strong>Access Token:</strong> {d_access}</div>
-                <div style="margin-top: 0.25rem;"><strong>Refresh Token:</strong> {d_refresh}</div>
-            </div>
-        </details>
     </div>
     """
     
-    # Spotify Profile Badge
+    # Spotify Profile Badge (sensitive token displays removed)
     if spotify_account:
         s_name = spotify_account.get("display_name", "Spotify User")
         s_avatar = spotify_account.get("avatar_url") or "https://i.scdn.co/image/ab676161000051747806507024f2b9ff9ef233ec"
-        s_access = spotify_account.get("access_token", "")
-        s_refresh = spotify_account.get("refresh_token") or "N/A"
         
         spotify_badge = f"""
         <div class="card" style="margin-bottom: 1.5rem; border-color: #1a6d36;">
@@ -54,13 +43,6 @@ def render_dashboard(discord_account, spotify_account, db_stats=None, current_pl
                 </div>
                 <button onclick="refreshProvider('spotify')" class="btn btn-secondary" style="padding: 0.4rem 0.8rem; font-size: 0.8rem;">Refresh Token</button>
             </div>
-            <details>
-                <summary>Show Spotify Tokens (Encrypted in DB)</summary>
-                <div class="token-box">
-                    <div><strong>Access Token:</strong> <span id="spotify-access">{s_access}</span></div>
-                    <div style="margin-top: 0.25rem;"><strong>Refresh Token:</strong> {s_refresh}</div>
-                </div>
-            </details>
         </div>
         """
         
@@ -104,12 +86,11 @@ def render_dashboard(discord_account, spotify_account, db_stats=None, current_pl
             try {{
                 const res = await fetch(`/refresh/${{provider}}`);
                 const data = await res.json();
-                if (data.access_token) {{
-                    const el = document.getElementById(`${{provider}}-access`);
-                    if (el) el.innerText = data.access_token;
-                    alert(`${{provider.toUpperCase()}} token refreshed successfully!`);
+                if (data.status === 'success') {{
+                    alert(data.message || `${{provider.toUpperCase()}} token refreshed successfully!`);
                 }} else {{
-                    alert(`Failed to refresh: ${{data.error || 'Unknown error'}}`);
+                    alert(`Failed to refresh: ${{data.error || 'Unknown error'}}. Starting automatic re-authentication...`);
+                    window.location.href = `/login/${{provider}}`;
                 }}
             }} catch (err) {{
                 alert('Error connecting to refresh endpoint');

@@ -35,10 +35,10 @@ async def index(request):
         return web.Response(text=render_login_page(), content_type="text/html")
         
     # Fetch Discord account details with auto-refresh
-    await discord_service.get_valid_token(db_pool, user_uuid)
+    discord_token = await discord_service.get_valid_token(db_pool, user_uuid)
     discord_account = await queries.get_oauth_account(db_pool, user_uuid, "discord")
     
-    if not discord_account:
+    if not discord_account or not discord_token:
         response = web.Response(text=render_login_page(), content_type="text/html")
         clear_session_cookie(response)
         return response
@@ -46,6 +46,9 @@ async def index(request):
     # Fetch Spotify account details with auto-refresh
     spotify_token = await spotify_service.get_valid_token(db_pool, user_uuid)
     spotify_account = await queries.get_oauth_account(db_pool, user_uuid, "spotify")
+    
+    if spotify_account and not spotify_token:
+        return web.HTTPFound('/login/spotify')
     
     current_playback = None
     top_tracks = None

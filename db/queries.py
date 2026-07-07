@@ -120,7 +120,7 @@ async def get_spotify_stats(pool, account_id):
             """
             SELECT s.*, 
                    t.name AS track_name, t.album_cover AS track_cover,
-                   art.name AS artist_name
+                   art.name AS artist_name, art.image_url AS artist_image
             FROM spotify_statistics s
             LEFT JOIN spotify_tracks t ON s.favorite_track_id = t.spotify_id
             LEFT JOIN spotify_artists art ON s.favorite_artist_id = art.spotify_id

@@ -4,7 +4,7 @@ import services.discord as discord_service
 import services.spotify as spotify_service
 
 async def refresh(request):
-    """API endpoint to refresh OAuth tokens for a given provider."""
+    """API endpoint to refresh OAuth tokens for a given provider without exposing tokens to the client."""
     user_uuid = get_session_user(request)
     if not user_uuid:
         return web.json_response({"error": "Unauthorized. Active session required."}, status=401)
@@ -22,6 +22,7 @@ async def refresh(request):
         return web.json_response({"error": f"Unsupported provider: {provider}"}, status=400)
         
     if token:
-        return web.json_response({"access_token": token, "provider": provider})
+        # Do not return the actual token string to prevent sensitive info exposure
+        return web.json_response({"status": "success", "message": f"{provider.capitalize()} token refreshed successfully.", "provider": provider})
     else:
         return web.json_response({"error": f"Failed to refresh {provider} token."}, status=500)

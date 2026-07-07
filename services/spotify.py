@@ -3,6 +3,23 @@ from datetime import datetime, timedelta, timezone
 from aiohttp import ClientSession
 from config import SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET
 import db.queries as queries
+from services.rate_limiter import rate_limiter
+
+async def _handle_rate_limit(resp, service: str = "spotify") -> bool:
+    """Checks if response is 429 Rate Limited and records cooldown."""
+    if resp.status == 429:
+        retry_after = resp.headers.get("Retry-After", resp.headers.get("retry-after"))
+        if not retry_after:
+            try:
+                data = await resp.json()
+                retry_after = data.get("retry_after")
+            except Exception:
+                pass
+        if not retry_after:
+            retry_after = 30
+        rate_limiter.record_limit(service, float(retry_after))
+        return True
+    return False
 
 async def exchange_code(code: str, redirect_uri: str) -> dict:
     """Exchanges an authorization code for Spotify access and refresh tokens."""
@@ -54,6 +71,8 @@ async def refresh_access_token(refresh_token: str) -> dict:
     
     async with ClientSession() as session:
         async with session.post(token_url, data=data, headers=headers) as resp:
+            if await _handle_rate_limit(resp, "spotify"):
+                raise Exception("Spotify token refresh failed: Rate limited (HTTP 429)")
             if resp.status != 200:
                 resp_text = await resp.text()
                 raise Exception(f"Spotify token refresh failed: {resp_text}")
@@ -90,10 +109,14 @@ async def get_valid_token(db_pool, user_uuid: str) -> str | None:
 
 async def fetch_currently_playing(access_token: str) -> dict | None:
     """Fetches Spotify live playback state."""
+    if rate_limiter.is_limited("spotify"):
+        return None
     headers = {"Authorization": f"Bearer {access_token}"}
     async with ClientSession() as session:
         try:
             async with session.get("https://api.spotify.com/v1/me/player/currently-playing", headers=headers) as resp:
+                if await _handle_rate_limit(resp, "spotify"):
+                    return None
                 if resp.status == 200:
                     return await resp.json()
         except Exception as e:
@@ -102,10 +125,14 @@ async def fetch_currently_playing(access_token: str) -> dict | None:
 
 async def fetch_top_tracks(access_token: str, limit: int = 5) -> dict | None:
     """Fetches Spotify top tracks of all time."""
+    if rate_limiter.is_limited("spotify"):
+        return None
     headers = {"Authorization": f"Bearer {access_token}"}
     async with ClientSession() as session:
         try:
             async with session.get(f"https://api.spotify.com/v1/me/top/tracks?limit={limit}", headers=headers) as resp:
+                if await _handle_rate_limit(resp, "spotify"):
+                    return None
                 if resp.status == 200:
                     return await resp.json()
         except Exception as e:
@@ -114,10 +141,14 @@ async def fetch_top_tracks(access_token: str, limit: int = 5) -> dict | None:
 
 async def fetch_recently_played(access_token: str, limit: int = 5) -> dict | None:
     """Fetches Spotify recently played tracks."""
+    if rate_limiter.is_limited("spotify"):
+        return None
     headers = {"Authorization": f"Bearer {access_token}"}
     async with ClientSession() as session:
         try:
             async with session.get(f"https://api.spotify.com/v1/me/player/recently-played?limit={limit}", headers=headers) as resp:
+                if await _handle_rate_limit(resp, "spotify"):
+                    return None
                 if resp.status == 200:
                     return await resp.json()
         except Exception as e:
@@ -126,9 +157,13 @@ async def fetch_recently_played(access_token: str, limit: int = 5) -> dict | Non
 
 async def toggle_playback(access_token: str) -> dict:
     """Toggles play/pause on the active Spotify player."""
+    if rate_limiter.is_limited("spotify"):
+        return {"status": "error", "message": f"Spotify API rate-limited. Please wait {rate_limiter.get_wait_time('spotify'):.1f}s."}
     headers = {"Authorization": f"Bearer {access_token}"}
     async with ClientSession() as session:
         async with session.get("https://api.spotify.com/v1/me/player", headers=headers) as resp:
+            if await _handle_rate_limit(resp, "spotify"):
+                return {"status": "error", "message": "Spotify API rate-limited (HTTP 429)."}
             if resp.status == 204 or resp.status == 404:
                 return {"status": "error", "message": "No active device found on Spotify."}
             if resp.status != 200:
@@ -138,6 +173,8 @@ async def toggle_playback(access_token: str) -> dict:
             
         target_url = "https://api.spotify.com/v1/me/player/pause" if is_playing else "https://api.spotify.com/v1/me/player/play"
         async with session.put(target_url, headers=headers) as action_resp:
+            if await _handle_rate_limit(action_resp, "spotify"):
+                return {"status": "error", "message": "Spotify API rate-limited on toggle action (HTTP 429)."}
             if action_resp.status in [200, 204]:
                 return {"status": "success", "is_playing": not is_playing}
             err_text = await action_resp.text()
