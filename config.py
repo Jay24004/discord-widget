@@ -15,6 +15,7 @@ DISCORD_SECRET = os.getenv("DISCORD_SECRET") or os.getenv("DISCORD_TOKEN")
 DISCORD_REDIRECT_URI = os.getenv("DISCORD_REDIRECT_URI") or "http://localhost:8080/callback"
 
 PORT = int(os.getenv("PORT", 8080))
+HOST = os.getenv("HOST", "0.0.0.0")
 
 # PostgreSQL configuration variables (preserving exact user spelling from .env)
 DB_HOST = os.getenv("POSTGRESS_HOST")

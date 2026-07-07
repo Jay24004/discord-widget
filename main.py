@@ -1,6 +1,6 @@
 import time
 from aiohttp import web
-from config import PORT, DB_HOST, DB_PORT, DISCORD_ID, SPOTIFY_CLIENT_ID
+from config import PORT, HOST, DB_HOST, DB_PORT, DISCORD_ID, SPOTIFY_CLIENT_ID
 from db.pool import init_db, close_db
 from routes.auth import login_discord, login_spotify, callback, logout
 from routes.dashboard import index
@@ -31,7 +31,7 @@ async def request_logger_middleware(request, handler):
         raise
 
 def main():
-    print(f"Starting Unified Auth Server on http://localhost:{PORT}")
+    print(f"Starting Unified Auth Server on http://{HOST}:{PORT}")
     print(f"PostgreSQL target host: {DB_HOST}:{DB_PORT}")
     print(f"Discord Application ID: {DISCORD_ID}")
     print(f"Spotify Client ID: {SPOTIFY_CLIENT_ID}")
@@ -49,7 +49,7 @@ def main():
     app.router.add_post('/player/toggle', toggle)
     app.router.add_get('/player/current', current)
 
-    web.run_app(app, host='0.0.0.0', port=PORT)
+    web.run_app(app, host=HOST, port=PORT)
 
 if __name__ == '__main__':
     main()
