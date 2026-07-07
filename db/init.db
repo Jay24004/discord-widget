@@ -1,0 +1,203 @@
+CREATE TABLE users (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    discord_user_id BIGINT NOT NULL UNIQUE,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- =====================================================
+-- CONNECTED ACCOUNTS
+-- =====================================================
+
+CREATE TABLE oauth_accounts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    user_id UUID NOT NULL
+        REFERENCES users(id) ON DELETE CASCADE,
+
+    provider VARCHAR(20) NOT NULL,          -- spotify / discord
+    provider_user_id TEXT NOT NULL,
+
+    display_name TEXT,
+    avatar_url TEXT,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    UNIQUE(provider, provider_user_id)
+);
+
+-- =====================================================
+-- OAUTH TOKENS
+-- =====================================================
+
+CREATE TABLE oauth_tokens (
+    account_id UUID PRIMARY KEY
+        REFERENCES oauth_accounts(id) ON DELETE CASCADE,
+
+    access_token TEXT NOT NULL,
+    refresh_token TEXT,
+
+    expires_at TIMESTAMPTZ,
+
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- =====================================================
+-- SPOTIFY ARTISTS (CACHE)
+-- =====================================================
+
+CREATE TABLE spotify_artists (
+    spotify_id TEXT PRIMARY KEY,
+
+    name TEXT NOT NULL,
+    image_url TEXT,
+
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- =====================================================
+-- SPOTIFY TRACKS (CACHE)
+-- =====================================================
+
+CREATE TABLE spotify_tracks (
+    spotify_id TEXT PRIMARY KEY,
+
+    name TEXT NOT NULL,
+
+    artist_id TEXT NOT NULL
+        REFERENCES spotify_artists(spotify_id),
+
+    album_cover TEXT,
+
+    duration_ms INTEGER,
+
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- =====================================================
+-- LISTENING SESSIONS
+-- =====================================================
+
+CREATE TABLE spotify_sessions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    account_id UUID NOT NULL
+        REFERENCES oauth_accounts(id) ON DELETE CASCADE,
+
+    started_at TIMESTAMPTZ NOT NULL,
+    ended_at TIMESTAMPTZ,
+
+    duration_seconds INTEGER DEFAULT 0,
+
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- =====================================================
+-- LISTENING HISTORY
+-- =====================================================
+
+CREATE TABLE spotify_history (
+    id BIGSERIAL PRIMARY KEY,
+
+    account_id UUID NOT NULL
+        REFERENCES oauth_accounts(id) ON DELETE CASCADE,
+
+    session_id UUID
+        REFERENCES spotify_sessions(id) ON DELETE SET NULL,
+
+    track_id TEXT NOT NULL
+        REFERENCES spotify_tracks(spotify_id),
+
+    played_at TIMESTAMPTZ NOT NULL,
+
+    listened_seconds INTEGER NOT NULL,
+
+    discovered BOOLEAN DEFAULT FALSE,
+
+    completed BOOLEAN DEFAULT TRUE,
+
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- =====================================================
+-- CACHED USER STATS
+-- =====================================================
+
+CREATE TABLE spotify_statistics (
+    account_id UUID PRIMARY KEY
+        REFERENCES oauth_accounts(id) ON DELETE CASCADE,
+
+    total_listening_seconds BIGINT DEFAULT 0,
+
+    total_plays BIGINT DEFAULT 0,
+
+    favorite_track_id TEXT
+        REFERENCES spotify_tracks(spotify_id),
+
+    favorite_track_plays INTEGER DEFAULT 0,
+
+    favorite_artist_id TEXT
+        REFERENCES spotify_artists(spotify_id),
+
+    favorite_artist_plays INTEGER DEFAULT 0,
+
+    favorite_genre TEXT,
+
+    songs_explored INTEGER DEFAULT 0,
+
+    longest_session_seconds INTEGER DEFAULT 0,
+
+    current_streak INTEGER DEFAULT 0,
+
+    longest_streak INTEGER DEFAULT 0,
+
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- =====================================================
+-- USER RELATIONSHIPS
+-- =====================================================
+
+CREATE TABLE user_relationships (
+    id BIGSERIAL PRIMARY KEY,
+
+    user_id UUID NOT NULL
+        REFERENCES users(id) ON DELETE CASCADE,
+
+    related_user_id UUID NOT NULL
+        REFERENCES users(id) ON DELETE CASCADE,
+
+    relationship_type VARCHAR(20) NOT NULL DEFAULT 'friend',
+
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+
+    UNIQUE(user_id, related_user_id)
+);
+
+-- =====================================================
+-- INDEXES
+-- =====================================================
+
+CREATE INDEX idx_oauth_user
+ON oauth_accounts(user_id);
+
+CREATE INDEX idx_history_account
+ON spotify_history(account_id);
+
+CREATE INDEX idx_history_track
+ON spotify_history(track_id);
+
+CREATE INDEX idx_history_played
+ON spotify_history(played_at DESC);
+
+CREATE INDEX idx_sessions_account
+ON spotify_sessions(account_id);
+
+CREATE INDEX idx_relationship_user
+ON user_relationships(user_id);
+
+CREATE INDEX idx_relationship_related
+ON user_relationships(related_user_id);
