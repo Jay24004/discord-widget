@@ -1,3 +1,4 @@
+import time
 from aiohttp import web
 from config import PORT, DB_HOST, DB_PORT, DISCORD_ID, SPOTIFY_CLIENT_ID
 from db.pool import init_db, close_db
@@ -6,13 +7,36 @@ from routes.dashboard import index
 from routes.tokens import refresh
 from routes.player import toggle, current
 
+@web.middleware
+async def request_logger_middleware(request, handler):
+    """Middleware to log detailed HTTP request info (IP, path, status, timing, User-Agent) to the terminal."""
+    start_time = time.time()
+    client_ip = request.headers.get("X-Forwarded-For", request.headers.get("X-Real-IP", request.remote or "unknown")).split(",")[0].strip()
+    ua = request.headers.get("User-Agent", "unknown")
+    if len(ua) > 45:
+        ua = ua[:42] + "..."
+        
+    try:
+        response = await handler(request)
+        elapsed = int((time.time() - start_time) * 1000)
+        print(f"[LOG] {client_ip} | {request.method} {request.path_qs} -> Status: {response.status} ({elapsed}ms) | UA: {ua}")
+        return response
+    except web.HTTPException as ex:
+        elapsed = int((time.time() - start_time) * 1000)
+        print(f"[LOG] {client_ip} | {request.method} {request.path_qs} -> Status: {ex.status} ({elapsed}ms) | UA: {ua}")
+        raise
+    except Exception as ex:
+        elapsed = int((time.time() - start_time) * 1000)
+        print(f"[LOG] {client_ip} | {request.method} {request.path_qs} -> Status: 500 ERROR ({elapsed}ms) | Exception: {ex} | UA: {ua}")
+        raise
+
 def main():
     print(f"Starting Unified Auth Server on http://localhost:{PORT}")
     print(f"PostgreSQL target host: {DB_HOST}:{DB_PORT}")
     print(f"Discord Application ID: {DISCORD_ID}")
     print(f"Spotify Client ID: {SPOTIFY_CLIENT_ID}")
     
-    app = web.Application()
+    app = web.Application(middlewares=[request_logger_middleware])
     app.on_startup.append(init_db)
     app.on_cleanup.append(close_db)
 
