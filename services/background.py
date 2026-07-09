@@ -82,18 +82,21 @@ async def get_valid_discord_token_by_account_id(db_pool, account_id) -> str | No
     return access_token
 
 async def update_account_statistics(db_pool, account_id):
-    """Recomputes aggregate listening statistics from history and updates spotify_statistics."""
+    """Recomputes aggregate listening statistics from history and updates spotify_statistics without overwriting total_listening_seconds."""
     try:
-        agg = await db_pool.fetchrow(
+        total_plays = await db_pool.fetchval(
             """
-            SELECT COALESCE(SUM(listened_seconds), 0) as total_sec, COUNT(*) as total_plays
-            FROM spotify_history
-            WHERE account_id = $1;
+            SELECT COUNT(*) FROM spotify_history WHERE account_id = $1;
             """,
             account_id
-        )
-        total_sec = agg["total_sec"] if agg else 0
-        total_plays = agg["total_plays"] if agg else 0
+        ) or 0
+        
+        initial_total_sec = await db_pool.fetchval(
+            """
+            SELECT COALESCE(SUM(duration_seconds), 0) FROM spotify_sessions WHERE account_id = $1 AND ended_at IS NOT NULL;
+            """,
+            account_id
+        ) or 0
         
         fav_track = await db_pool.fetchrow(
             """
@@ -145,7 +148,6 @@ async def update_account_statistics(db_pool, account_id):
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
             ON CONFLICT (account_id)
             DO UPDATE SET
-                total_listening_seconds = EXCLUDED.total_listening_seconds,
                 total_plays = EXCLUDED.total_plays,
                 favorite_track_id = EXCLUDED.favorite_track_id,
                 favorite_track_plays = EXCLUDED.favorite_track_plays,
@@ -155,7 +157,7 @@ async def update_account_statistics(db_pool, account_id):
                 longest_session_seconds = EXCLUDED.longest_session_seconds,
                 updated_at = NOW();
             """,
-            account_id, total_sec, total_plays, fav_track_id, fav_track_plays, fav_artist_id, fav_artist_plays, unique_songs, longest_session
+            account_id, initial_total_sec, total_plays, fav_track_id, fav_track_plays, fav_artist_id, fav_artist_plays, unique_songs, longest_session
         )
     except Exception as e:
         print(f"[BG] Failed to update stats for {account_id}: {e}")
@@ -170,7 +172,7 @@ async def tracker_loop(app):
     
     while True:
         try:
-            await asyncio.sleep(1)  # Poll every 1 second
+            await asyncio.sleep(5)  # Poll every 5 seconds
             start_t = time.time()
             db_pool = app.get("db_pool")
             if not db_pool or isinstance(db_pool, Exception):
@@ -180,7 +182,7 @@ async def tracker_loop(app):
             accounts = await db_pool.fetch(
                 "SELECT id, user_id, provider_user_id, display_name FROM oauth_accounts WHERE provider = 'spotify';"
             )
-            print(f"[BG] Starting 1s polling cycle for {len(accounts)} linked Spotify account(s)...")
+            print(f"[BG] Starting 5s polling cycle for {len(accounts)} linked Spotify account(s)...")
             
             for acc in accounts:
                 account_id = acc["id"]
@@ -230,18 +232,31 @@ async def tracker_loop(app):
                     
                     print(f"[BG] Account '{name}' | Playing: '{track_name}' by {artist_name} ({progress_ms // 1000}s / {duration_ms // 1000}s)")
                     
-                    # 1. Start new listening session if none active
+                    # 1. Start or resume listening session if none active
                     if not state["active_session_id"]:
-                        session_row = await db_pool.fetchrow(
+                        existing_session = await db_pool.fetchrow(
                             """
-                            INSERT INTO spotify_sessions (account_id, started_at)
-                            VALUES ($1, NOW()) RETURNING id;
+                            SELECT id, started_at FROM spotify_sessions
+                            WHERE account_id = $1 AND ended_at IS NULL
+                            ORDER BY started_at DESC LIMIT 1;
                             """,
                             account_id
                         )
-                        state["active_session_id"] = session_row["id"]
-                        state["session_start_t"] = now_t
-                        print(f"[BG] Account '{name}' | Started new listening session ({state['active_session_id']})")
+                        if existing_session:
+                            state["active_session_id"] = existing_session["id"]
+                            state["session_start_t"] = existing_session["started_at"].timestamp() if existing_session["started_at"] else now_t
+                            print(f"[BG] Account '{name}' | Resumed existing listening session ({state['active_session_id']})")
+                        else:
+                            session_row = await db_pool.fetchrow(
+                                """
+                                INSERT INTO spotify_sessions (account_id, started_at, duration_seconds)
+                                VALUES ($1, NOW(), 0) RETURNING id;
+                                """,
+                                account_id
+                            )
+                            state["active_session_id"] = session_row["id"]
+                            state["session_start_t"] = now_t
+                            print(f"[BG] Account '{name}' | Started new listening session ({state['active_session_id']})")
                     
                     # 2. Upsert Artist
                     if artist_id != "unknown":
@@ -264,16 +279,16 @@ async def tracker_loop(app):
                         track_id, track_name, artist_id, album_cover, duration_ms
                     )
                     
-                    # 4. Progress-based time counting & completion detection
+                    # 4. Progress-based time counting & completion detection (based on music seconds)
                     inc_sec = 0
                     if not track_changed and state["last_is_playing"]:
                         delta_ms = progress_ms - state["last_progress_ms"]
-                        if 0 < delta_ms <= 15000:
+                        if 0 < delta_ms <= 30000:
                             inc_sec = int(round(delta_ms / 1000.0))
-                        elif delta_ms > 15000:
-                            inc_sec = 10
+                        elif delta_ms > 30000:
+                            inc_sec = 5
                     else:
-                        inc_sec = min(10, max(1, progress_ms // 1000))
+                        inc_sec = min(5, max(1, progress_ms // 1000)) if progress_ms >= 1000 else 0
                     
                     is_completed = (duration_ms > 0 and progress_ms >= duration_ms * 0.90)
                     
@@ -315,6 +330,17 @@ async def tracker_loop(app):
                         if inc_sec > 0:
                             print(f"[BG] Account '{name}' | Accumulated +{inc_sec}s listening time to current track")
                     
+                    # Keep track of current session in db (total of music seconds)
+                    if inc_sec > 0 and state["active_session_id"]:
+                        await db_pool.execute(
+                            """
+                            UPDATE spotify_sessions
+                            SET duration_seconds = COALESCE(duration_seconds, 0) + $1
+                            WHERE id = $2;
+                            """,
+                            inc_sec, state["active_session_id"]
+                        )
+                    
                     # 5. Throttled statistics update (every 60s)
                     if now_t - state["last_stats_update"] >= 60:
                         await update_account_statistics(db_pool, account_id)
@@ -326,21 +352,48 @@ async def tracker_loop(app):
                     artist_name = "None"
                     album_cover = "https://i.scdn.co/image/ab676161000051747806507024f2b9ff9ef233ec"
                     
-                    # Close active session when transitioning to idle
-                    if state["active_session_id"]:
-                        duration_sec = int(now_t - state["session_start_t"]) if state["session_start_t"] else 0
+                    # Once the session ends, add to total time and clear current session
+                    open_sessions = await db_pool.fetch(
+                        """
+                        SELECT id, COALESCE(duration_seconds, 0) AS duration_seconds
+                        FROM spotify_sessions
+                        WHERE account_id = $1 AND (id = $2 OR ended_at IS NULL);
+                        """,
+                        account_id, state["active_session_id"]
+                    )
+                    if open_sessions:
+                        total_session_seconds = sum(row["duration_seconds"] for row in open_sessions)
+                        session_ids = [row["id"] for row in open_sessions]
+                        
                         await db_pool.execute(
                             """
                             UPDATE spotify_sessions
-                            SET ended_at = NOW(), duration_seconds = $1
-                            WHERE id = $2;
+                            SET ended_at = NOW()
+                            WHERE account_id = $1 AND id = ANY($2::uuid[]);
                             """,
-                            duration_sec, state["active_session_id"]
+                            account_id, session_ids
                         )
-                        print(f"[BG] Account '{name}' | Closed listening session ({state['active_session_id']}, duration: {duration_sec}s)")
+                        
+                        if total_session_seconds > 0:
+                            await db_pool.execute(
+                                """
+                                INSERT INTO spotify_statistics (
+                                    account_id, total_listening_seconds, updated_at
+                                )
+                                VALUES ($1, $2, NOW())
+                                ON CONFLICT (account_id)
+                                DO UPDATE SET
+                                    total_listening_seconds = COALESCE(spotify_statistics.total_listening_seconds, 0) + EXCLUDED.total_listening_seconds,
+                                    updated_at = NOW();
+                                """,
+                                account_id, total_session_seconds
+                            )
+                        
+                        print(f"[BG] Account '{name}' | Closed session(s) ({session_ids}, total music seconds: {total_session_seconds}s). Added to total listening time.")
+                        
                         state["active_session_id"] = None
                         state["session_start_t"] = None
-                        # Recompute stats immediately when session closes to save longest session
+                        
                         await update_account_statistics(db_pool, account_id)
                         state["last_stats_update"] = now_t
                 

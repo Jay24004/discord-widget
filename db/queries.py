@@ -118,7 +118,19 @@ async def get_spotify_stats(pool, account_id):
     try:
         stats = await pool.fetchrow(
             """
-            SELECT s.*, 
+            SELECT s.account_id,
+                   (COALESCE(s.total_listening_seconds, 0) + COALESCE((SELECT SUM(duration_seconds) FROM spotify_sessions WHERE account_id = s.account_id AND ended_at IS NULL), 0)) AS total_listening_seconds,
+                   s.total_plays,
+                   s.favorite_track_id,
+                   s.favorite_track_plays,
+                   s.favorite_artist_id,
+                   s.favorite_artist_plays,
+                   s.favorite_genre,
+                   s.songs_explored,
+                   s.longest_session_seconds,
+                   s.current_streak,
+                   s.longest_streak,
+                   s.updated_at,
                    t.name AS track_name, t.album_cover AS track_cover,
                    art.name AS artist_name, art.image_url AS artist_image
             FROM spotify_statistics s
