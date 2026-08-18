@@ -59,6 +59,7 @@ services:
 volumes:
   db_data:
     external: true
+    name: discord-widget_db_data
 
 networks:
   internal:
