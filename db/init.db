@@ -1,4 +1,10 @@
-CREATE TABLE users (
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- =====================================================
+-- USERS
+-- =====================================================
+
+CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
     discord_user_id BIGINT NOT NULL UNIQUE,
@@ -11,7 +17,7 @@ CREATE TABLE users (
 -- CONNECTED ACCOUNTS
 -- =====================================================
 
-CREATE TABLE oauth_accounts (
+CREATE TABLE IF NOT EXISTS oauth_accounts (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
     user_id UUID NOT NULL
@@ -33,7 +39,7 @@ CREATE TABLE oauth_accounts (
 -- OAUTH TOKENS
 -- =====================================================
 
-CREATE TABLE oauth_tokens (
+CREATE TABLE IF NOT EXISTS oauth_tokens (
     account_id UUID PRIMARY KEY
         REFERENCES oauth_accounts(id) ON DELETE CASCADE,
 
@@ -49,7 +55,7 @@ CREATE TABLE oauth_tokens (
 -- SPOTIFY ARTISTS (CACHE)
 -- =====================================================
 
-CREATE TABLE spotify_artists (
+CREATE TABLE IF NOT EXISTS spotify_artists (
     spotify_id TEXT PRIMARY KEY,
 
     name TEXT NOT NULL,
@@ -62,7 +68,7 @@ CREATE TABLE spotify_artists (
 -- SPOTIFY TRACKS (CACHE)
 -- =====================================================
 
-CREATE TABLE spotify_tracks (
+CREATE TABLE IF NOT EXISTS spotify_tracks (
     spotify_id TEXT PRIMARY KEY,
 
     name TEXT NOT NULL,
@@ -81,7 +87,7 @@ CREATE TABLE spotify_tracks (
 -- LISTENING SESSIONS
 -- =====================================================
 
-CREATE TABLE spotify_sessions (
+CREATE TABLE IF NOT EXISTS spotify_sessions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 
     account_id UUID NOT NULL
@@ -99,7 +105,7 @@ CREATE TABLE spotify_sessions (
 -- LISTENING HISTORY
 -- =====================================================
 
-CREATE TABLE spotify_history (
+CREATE TABLE IF NOT EXISTS spotify_history (
     id BIGSERIAL PRIMARY KEY,
 
     account_id UUID NOT NULL
@@ -126,7 +132,7 @@ CREATE TABLE spotify_history (
 -- CACHED USER STATS
 -- =====================================================
 
-CREATE TABLE spotify_statistics (
+CREATE TABLE IF NOT EXISTS spotify_statistics (
     account_id UUID PRIMARY KEY
         REFERENCES oauth_accounts(id) ON DELETE CASCADE,
 
@@ -161,7 +167,7 @@ CREATE TABLE spotify_statistics (
 -- USER RELATIONSHIPS
 -- =====================================================
 
-CREATE TABLE user_relationships (
+CREATE TABLE IF NOT EXISTS user_relationships (
     id BIGSERIAL PRIMARY KEY,
 
     user_id UUID NOT NULL
@@ -181,23 +187,23 @@ CREATE TABLE user_relationships (
 -- INDEXES
 -- =====================================================
 
-CREATE INDEX idx_oauth_user
+CREATE INDEX IF NOT EXISTS idx_oauth_user
 ON oauth_accounts(user_id);
 
-CREATE INDEX idx_history_account
+CREATE INDEX IF NOT EXISTS idx_history_account
 ON spotify_history(account_id);
 
-CREATE INDEX idx_history_track
+CREATE INDEX IF NOT EXISTS idx_history_track
 ON spotify_history(track_id);
 
-CREATE INDEX idx_history_played
+CREATE INDEX IF NOT EXISTS idx_history_played
 ON spotify_history(played_at DESC);
 
-CREATE INDEX idx_sessions_account
+CREATE INDEX IF NOT EXISTS idx_sessions_account
 ON spotify_sessions(account_id);
 
-CREATE INDEX idx_relationship_user
+CREATE INDEX IF NOT EXISTS idx_relationship_user
 ON user_relationships(user_id);
 
-CREATE INDEX idx_relationship_related
+CREATE INDEX IF NOT EXISTS idx_relationship_related
 ON user_relationships(related_user_id);

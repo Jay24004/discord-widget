@@ -11,4 +11,4 @@ RUN pip install --no-cache-dir -r requirement.txt
 
 COPY . .
 
-CMD ["python", "main.py"]
+CMD ["sh", "-c", "python init_db.py && python main.py"]

@@ -1,70 +1,57 @@
-version: "3.8"
-
 services:
   db:
     image: postgres:13
     container_name: widget-db
     restart: always
-
     environment:
       POSTGRES_USER: widgetuser
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
       POSTGRES_DB: widgetdb
-
-    ports:
-      - "5432:5432"
-
     volumes:
-      - db_data:/var/lib/postgresql/data
+      - widget_db_data:/var/lib/postgresql/data
+    networks:
+      - widget-private
 
   app:
     build:
       context: .
       dockerfile: Dockerfile
-
     container_name: discord-widget
     restart: always
-
     depends_on:
       - db
-
     env_file:
       - stack.env
-
     environment:
       HOST: "0.0.0.0"
       PORT: "8080"
-
       POSTGRES_HOST: "db"
       POSTGRES_PORT: "5432"
       POSTGRES_DATABASE: "widgetdb"
       POSTGRES_USER: "widgetuser"
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
-
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
       DISCORD_ID: "1524093183640993922"
       DISCORD_SECRET: "${DISCORD_SECRET}"
       DISCORD_TOKEN: "${DISCORD_TOKEN}"
       DISCORD_REDIRECT_URI: "${DISCORD_REDIRECT_URI}"
-
       SPOTIFY_CLIENT_ID: "${SPOTIFY_CLIENT_ID}"
       SPOTIFY_CLIENT_SECRET: "${SPOTIFY_CLIENT_SECRET}"
       SPOTIFY_REDIRECT_URI: "${SPOTIFY_REDIRECT_URI}"
-
       ENCRYPTION_KEY: "${ENCRYPTION_KEY}"
-
-    ports:
-      - "8080:8080"
-
     networks:
-      - default
-      - internal
-
-volumes:
-  db_data:
-    external: true
-    name: discord-widget_db_data
+      internal:
+        ipv4_address: 172.30.0.30
+      widget-private: {}
 
 networks:
   internal:
     external: true
     name: internal
+  widget-private:
+    name: discord-widget-private
+    driver: bridge
+    internal: true
+
+volumes:
+  widget_db_data:
+    name: discord-widget_db_data
