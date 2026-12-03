@@ -68,6 +68,10 @@ CREATE TABLE IF NOT EXISTS spotify_artists (
 -- SPOTIFY TRACKS (CACHE)
 -- =====================================================
 
+-- genres is NULL until the artist has been enriched from the Spotify API ('{}' = enriched, no genres)
+ALTER TABLE spotify_artists ADD COLUMN IF NOT EXISTS genres TEXT[];
+
+
 CREATE TABLE IF NOT EXISTS spotify_tracks (
     spotify_id TEXT PRIMARY KEY,
 
@@ -207,3 +211,12 @@ ON user_relationships(user_id);
 
 CREATE INDEX IF NOT EXISTS idx_relationship_related
 ON user_relationships(related_user_id);
+-- =====================================================
+-- APP STATE (small persisted flags, e.g. rate-limit pauses)
+-- =====================================================
+
+CREATE TABLE IF NOT EXISTS app_state (
+    key TEXT PRIMARY KEY,
+    value TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

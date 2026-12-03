@@ -7,6 +7,7 @@ from routes.dashboard import index
 from routes.tokens import refresh
 from routes.player import toggle, current
 from services.background import start_background_tracker, stop_background_tracker
+from services.artist_cache import start_artist_cache, stop_artist_cache
 
 @web.middleware
 async def request_logger_middleware(request, handler):
@@ -40,8 +41,10 @@ def main():
     app = web.Application(middlewares=[request_logger_middleware])
     app.on_startup.append(init_db)
     app.on_startup.append(start_background_tracker)
+    app.on_startup.append(start_artist_cache)
     app.on_cleanup.append(close_db)
     app.on_cleanup.append(stop_background_tracker)
+    app.on_cleanup.append(stop_artist_cache)
 
     app.router.add_get('/', index)
     app.router.add_get('/login/discord', login_discord)

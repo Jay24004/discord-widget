@@ -60,6 +60,8 @@ async def index(request):
         top_tracks = await spotify_service.fetch_top_tracks(spotify_token)
         recently_played = await spotify_service.fetch_recently_played(spotify_token)
         db_stats = await queries.get_spotify_stats(db_pool, spotify_account["id"])
+        if db_stats is not None:
+            db_stats["current_session_seconds"] = await queries.get_current_session_seconds(db_pool, spotify_account["id"])
         
     html = render_dashboard(
         discord_account=discord_account,

@@ -150,6 +150,39 @@ async def fetch_currently_playing(access_token: str) -> dict | None:
     return None
 
 
+def _parse_artist(artist: dict) -> dict:
+    images = artist.get("images") or []
+    # Prefer a mid-size image (~320px) to keep widget payloads light
+    image = None
+    if images:
+        image = (images[1] if len(images) > 1 else images[0]).get("url")
+    return {"image_url": image, "genres": artist.get("genres") or []}
+
+
+async def fetch_artist(access_token: str, artist_id: str) -> tuple[str, dict | None]:
+    """Looks up one artist's image and genres.
+
+    Returns (status, details): ("ok", {"image_url", "genres"}), ("not_found", None),
+    ("rate_limited", None) on HTTP 429, or ("error", None).
+    """
+    headers = {"Authorization": f"Bearer {access_token}"}
+    async with ClientSession() as session:
+        try:
+            async with session.get(
+                f"https://api.spotify.com/v1/artists/{artist_id}", headers=headers
+            ) as resp:
+                if await _handle_rate_limit(resp, "spotify"):
+                    return "rate_limited", None
+                if resp.status == 200:
+                    return "ok", _parse_artist(await resp.json())
+                if resp.status in (400, 404):
+                    return "not_found", None
+                print(f"[CACHE] Artist {artist_id} lookup failed (HTTP {resp.status}): {(await resp.text())[:200]}")
+        except Exception as e:
+            print(f"[CACHE] Error fetching artist {artist_id}: {e}")
+    return "error", None
+
+
 async def fetch_top_tracks(access_token: str, limit: int = 5) -> dict | None:
     """Fetches Spotify top tracks of all time."""
     if rate_limiter.is_limited("spotify"):

@@ -189,7 +189,11 @@ def render_db_stats_grid_html(stats):
     fav_artist = stats.get("artist_name") or "None yet"
     fav_track = stats.get("track_name") or "None yet"
     fav_genre = stats.get("favorite_genre") or "None yet"
-    streak = f"{stats.get('current_streak', 0)} days"
+    days = lambda n: f"{n or 0} day" if (n or 0) == 1 else f"{n or 0} days"
+    streak = days(stats.get("current_streak"))
+    best_streak = days(stats.get("longest_streak"))
+    session = format_seconds(stats.get("current_session_seconds", 0)) if stats.get("current_session_seconds") else "Not listening"
+    explored = stats.get("songs_explored", 0) or 0
     
     return f"""
     <div class="card">
@@ -218,6 +222,18 @@ def render_db_stats_grid_html(stats):
             <div class="stat-box">
                 <div class="stat-label">Current Streak</div>
                 <div class="stat-value">{streak}</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Best Streak</div>
+                <div class="stat-value">{best_streak}</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Current Session</div>
+                <div class="stat-value">{session}</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Songs Explored</div>
+                <div class="stat-value">{explored}</div>
             </div>
         </div>
     </div>

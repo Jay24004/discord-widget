@@ -3,7 +3,7 @@ import time
 from datetime import datetime, timezone, timedelta
 import services.spotify as spotify_service
 import services.discord as discord_service
-from config import DISCORD_ID
+from config import DISCORD_ID, STATS_TIMEZONE, SESSION_GRACE_SECONDS
 from security.encryption import decrypt_token
 import db.queries as queries
 
@@ -81,6 +81,87 @@ async def get_valid_discord_token_by_account_id(db_pool, account_id) -> str | No
         return None
     return access_token
 
+DEFAULT_COVER = "https://i.scdn.co/image/ab676161000051747806507024f2b9ff9ef233ec"
+IDLE_STATS_REFRESH_SECONDS = 10 * 60  # keep streaks correct across midnight while idle
+
+
+async def close_open_sessions(db_pool, account_id, name, session_ids, ended_at):
+    """Closes the given (or all open) sessions at ended_at and adds them to total listening time."""
+    if session_ids is None:
+        session_ids = [r["id"] for r in await db_pool.fetch(
+            "SELECT id FROM spotify_sessions WHERE account_id = $1 AND ended_at IS NULL;", account_id
+        )]
+    if not session_ids:
+        return
+    total = await queries.close_sessions(db_pool, account_id, session_ids, ended_at)
+    print(f"[BG] Account '{name}' | Closed session(s) {session_ids} at {ended_at:%H:%M:%S} UTC "
+          f"(music seconds: {total}s). Added to total listening time.")
+
+
+def _text(value, limit: int = 100) -> str:
+    value = str(value or "").strip() or "—"
+    return value if len(value) <= limit else value[: limit - 1] + "…"
+
+
+def _image(url) -> dict:
+    return {"url": str(url or DEFAULT_COVER)}
+
+
+def _days(n) -> str:
+    n = int(n or 0)
+    return f"{n} day" if n == 1 else f"{n} days"
+
+
+async def build_widget_payload(db_pool, account_id, now_playing: dict | None) -> dict:
+    """Builds the Discord profile widget payload. now_playing = {title, artist, cover} or None."""
+    stats = await queries.get_spotify_stats(db_pool, account_id) or {}
+    top = await queries.get_top_tracks(db_pool, account_id, limit=3)
+    session_sec = await queries.get_current_session_seconds(db_pool, account_id)
+
+    if now_playing:
+        song_title, song_artist, song_cover = now_playing["title"], now_playing["artist"], now_playing["cover"]
+    else:
+        last = await queries.get_last_played(db_pool, account_id)
+        song_title = "Not playing right now"
+        song_artist = f"Last: {last['name']} · {last['artist'] or 'Unknown'}" if last else None
+        song_cover = (last or {}).get("cover")
+
+    fav_song_cover = stats.get("track_cover")
+    # Never borrow the favorite *song* cover for the artist: use the artist photo,
+    # else the cover of that artist's own most-played track.
+    fav_artist_image = stats.get("artist_image") or stats.get("artist_fallback_cover")
+    genre = stats.get("favorite_genre")
+
+    dynamic = [
+        {"type": 1, "name": "SongTitle", "value": _text(song_title)},
+        {"type": 3, "name": "SongImage", "value": _image(song_cover)},
+        {"type": 1, "name": "Artist", "value": _text(song_artist)},
+        {"type": 3, "name": "Favorite_Artist", "value": _image(fav_artist_image)},
+        {"type": 1, "name": "Favorite_Artist_Name", "value": _text(stats.get("artist_name"))},
+        {"type": 1, "name": "Favorite_Song_Name", "value": _text(stats.get("track_name"))},
+        {"type": 3, "name": "Favorite_Song_Image", "value": _image(fav_song_cover)},
+        {"type": 1, "name": "Listening_Time_Value", "value": queries.format_duration(stats.get("total_listening_seconds"))},
+        # Name kept as-is (typo included) because the widget template in the Discord portal references it
+        {"type": 1, "name": "Longgest_Session_Time", "value": queries.format_duration(stats.get("longest_session_seconds"))},
+        # --- new stats
+        {"type": 1, "name": "Current_Session_Time", "value": queries.format_duration(session_sec) if session_sec else "Not listening"},
+        {"type": 1, "name": "Current_Streak", "value": _days(stats.get("current_streak"))},
+        {"type": 1, "name": "Longest_Streak", "value": _days(stats.get("longest_streak"))},
+        {"type": 1, "name": "Top_Genre", "value": _text(genre.title() if genre else None)},
+        {"type": 1, "name": "Songs_Explored", "value": str(stats.get("songs_explored") or 0)},
+        {"type": 1, "name": "Total_Plays", "value": str(stats.get("total_plays") or 0)},
+        {"type": 1, "name": "Top_Tracks", "value": _text(" · ".join(f"{i}. {t['name']}" for i, t in enumerate(top, 1)), 150)},
+    ]
+    for i in range(1, 4):
+        t = top[i - 1] if i <= len(top) else {}
+        dynamic += [
+            {"type": 1, "name": f"Top_Track_{i}_Name", "value": _text(t.get("name"))},
+            {"type": 1, "name": f"Top_Track_{i}_Artist", "value": _text(t.get("artist"))},
+            {"type": 3, "name": f"Top_Track_{i}_Image", "value": _image(t.get("cover"))},
+        ]
+    return {"data": {"dynamic": dynamic}}
+
+
 async def update_account_statistics(db_pool, account_id):
     """Recomputes aggregate listening statistics from history and updates spotify_statistics without overwriting total_listening_seconds."""
     try:
@@ -137,15 +218,24 @@ async def update_account_statistics(db_pool, account_id):
             account_id
         ) or 0
         
+        current_streak, longest_streak = await queries.compute_streaks(db_pool, account_id, STATS_TIMEZONE)
+
+        try:
+            fav_genre = await queries.compute_favorite_genre(db_pool, account_id)
+        except Exception as e:
+            print(f"[BG] Genre computation failed (has init_db.py been run?): {e}")
+            fav_genre = None
+
         await db_pool.execute(
             """
             INSERT INTO spotify_statistics (
                 account_id, total_listening_seconds, total_plays,
                 favorite_track_id, favorite_track_plays,
                 favorite_artist_id, favorite_artist_plays,
-                songs_explored, longest_session_seconds, updated_at
+                songs_explored, longest_session_seconds,
+                current_streak, longest_streak, favorite_genre, updated_at
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW())
             ON CONFLICT (account_id)
             DO UPDATE SET
                 total_plays = EXCLUDED.total_plays,
@@ -155,9 +245,13 @@ async def update_account_statistics(db_pool, account_id):
                 favorite_artist_plays = EXCLUDED.favorite_artist_plays,
                 songs_explored = EXCLUDED.songs_explored,
                 longest_session_seconds = EXCLUDED.longest_session_seconds,
+                current_streak = EXCLUDED.current_streak,
+                longest_streak = EXCLUDED.longest_streak,
+                favorite_genre = COALESCE(EXCLUDED.favorite_genre, spotify_statistics.favorite_genre),
                 updated_at = NOW();
             """,
-            account_id, initial_total_sec, total_plays, fav_track_id, fav_track_plays, fav_artist_id, fav_artist_plays, unique_songs, longest_session
+            account_id, initial_total_sec, total_plays, fav_track_id, fav_track_plays, fav_artist_id, fav_artist_plays, unique_songs, longest_session,
+            current_streak, longest_streak, fav_genre
         )
     except Exception as e:
         print(f"[BG] Failed to update stats for {account_id}: {e}")
@@ -197,6 +291,8 @@ async def tracker_loop(app):
                     "session_start_t": None,
                     "last_stats_update": 0.0,
                     "last_widget_sync": 0.0,
+                    "idle_since_t": None,   # when music stopped (pause grace timer)
+                    "last_active_t": None,  # last poll that saw music playing
                 })
                 
                 if rate_limiter.is_limited("spotify"):
@@ -232,6 +328,9 @@ async def tracker_loop(app):
                     
                     print(f"[BG] Account '{name}' | Playing: '{track_name}' by {artist_name} ({progress_ms // 1000}s / {duration_ms // 1000}s)")
                     
+                    state["idle_since_t"] = None
+                    state["last_active_t"] = now_t
+
                     # 1. Start or resume listening session if none active
                     if not state["active_session_id"]:
                         existing_session = await db_pool.fetchrow(
@@ -242,6 +341,13 @@ async def tracker_loop(app):
                             """,
                             account_id
                         )
+                        if existing_session:
+                            # Leftover open session (e.g. after a restart): only resume it if music
+                            # stopped less than the grace period ago, otherwise close it where it really ended.
+                            last_activity = await queries.get_session_last_activity(db_pool, existing_session["id"])
+                            if last_activity and now_t - last_activity.timestamp() > SESSION_GRACE_SECONDS:
+                                await close_open_sessions(db_pool, account_id, name, None, last_activity)
+                                existing_session = None
                         if existing_session:
                             state["active_session_id"] = existing_session["id"]
                             state["session_start_t"] = existing_session["started_at"].timestamp() if existing_session["started_at"] else now_t
@@ -349,51 +455,36 @@ async def tracker_loop(app):
                 else:
                     print(f"[BG] Account '{name}' | Status: Idle / Not Playing Music")
                     track_name = "Not Playing"
-                    artist_name = "None"
-                    album_cover = "https://i.scdn.co/image/ab676161000051747806507024f2b9ff9ef233ec"
                     
-                    # Once the session ends, add to total time and clear current session
-                    open_sessions = await db_pool.fetch(
-                        """
-                        SELECT id, COALESCE(duration_seconds, 0) AS duration_seconds
-                        FROM spotify_sessions
-                        WHERE account_id = $1 AND (id = $2 OR ended_at IS NULL);
-                        """,
-                        account_id, state["active_session_id"]
-                    )
-                    if open_sessions:
-                        total_session_seconds = sum(row["duration_seconds"] for row in open_sessions)
-                        session_ids = [row["id"] for row in open_sessions]
-                        
-                        await db_pool.execute(
-                            """
-                            UPDATE spotify_sessions
-                            SET ended_at = NOW()
-                            WHERE account_id = $1 AND id = ANY($2::uuid[]);
-                            """,
-                            account_id, session_ids
-                        )
-                        
-                        if total_session_seconds > 0:
-                            await db_pool.execute(
-                                """
-                                INSERT INTO spotify_statistics (
-                                    account_id, total_listening_seconds, updated_at
-                                )
-                                VALUES ($1, $2, NOW())
-                                ON CONFLICT (account_id)
-                                DO UPDATE SET
-                                    total_listening_seconds = COALESCE(spotify_statistics.total_listening_seconds, 0) + EXCLUDED.total_listening_seconds,
-                                    updated_at = NOW();
-                                """,
-                                account_id, total_session_seconds
-                            )
-                        
-                        print(f"[BG] Account '{name}' | Closed session(s) ({session_ids}, total music seconds: {total_session_seconds}s). Added to total listening time.")
-                        
-                        state["active_session_id"] = None
-                        state["session_start_t"] = None
-                        
+                    # Short pauses keep the session open; it only ends after SESSION_GRACE_SECONDS
+                    # without music, and is closed at the moment the music actually stopped.
+                    open_ids = [r["id"] for r in await db_pool.fetch(
+                        "SELECT id FROM spotify_sessions WHERE account_id = $1 AND ended_at IS NULL;",
+                        account_id
+                    )]
+                    if open_ids:
+                        if state.get("idle_since_t") is None:
+                            if state.get("last_active_t"):
+                                state["idle_since_t"] = state["last_active_t"]
+                            else:
+                                # Nothing seen since startup: ask the DB when music last played
+                                activity = [await queries.get_session_last_activity(db_pool, sid) for sid in open_ids]
+                                activity = [a.timestamp() for a in activity if a]
+                                state["idle_since_t"] = max(activity) if activity else now_t
+                        idle_for = now_t - state["idle_since_t"]
+                        if idle_for >= SESSION_GRACE_SECONDS:
+                            ended_at = datetime.fromtimestamp(state["idle_since_t"], timezone.utc)
+                            await close_open_sessions(db_pool, account_id, name, open_ids, ended_at)
+                            state["active_session_id"] = None
+                            state["session_start_t"] = None
+                            state["last_active_t"] = None
+                            await update_account_statistics(db_pool, account_id)
+                            state["last_stats_update"] = now_t
+                        else:
+                            print(f"[BG] Account '{name}' | Paused {int(idle_for)}s, keeping session open "
+                                  f"({int(SESSION_GRACE_SECONDS - idle_for)}s until it ends)")
+                    elif now_t - state["last_stats_update"] >= IDLE_STATS_REFRESH_SECONDS:
+                        # Recompute so the day streak resets/advances even while nothing plays
                         await update_account_statistics(db_pool, account_id)
                         state["last_stats_update"] = now_t
                 
@@ -412,40 +503,16 @@ async def tracker_loop(app):
                     if discord_acc:
                         discord_token = await get_valid_discord_token_by_account_id(db_pool, discord_acc["id"])
                         if discord_token:
-                            stats = await queries.get_spotify_stats(db_pool, account_id) or {}
-                            total_sec = stats.get("total_listening_seconds") or 0
-                            listening_time_str = f"{total_sec // 3600}h {(total_sec % 3600) // 60}m" if total_sec >= 3600 else f"{total_sec // 60}m {total_sec % 60}s"
-                            
-                            longest_sec = stats.get("longest_session_seconds") or 0
-                            longest_str = f"{longest_sec // 3600}h {(longest_sec % 3600) // 60}m" if longest_sec >= 3600 else f"{longest_sec // 60}m"
-                            
-                            fav_song = stats.get("track_name") or "None"
-                            fav_artist = stats.get("artist_name") or "None"
-                            songs_explored_val = str(stats.get("songs_explored") or 0)
-                            fav_genre = stats.get("favorite_genre") or "Various"
-                            fav_song_cover = stats.get("track_cover") or "https://i.scdn.co/image/ab676161000051747806507024f2b9ff9ef233ec"
-                            fav_artist_image = stats.get("artist_image") or fav_song_cover
-                            
-                            widget_payload = {
-                                "data": {
-                                    "dynamic": [
-                                        {"type": 1, "name": "SongTitle", "value": str(track_name)},
-                                        {"type": 3, "name": "SongImage", "value": {"url": str(album_cover)}},
-                                        {"type": 1, "name": "Artist", "value": str(artist_name)},
-                                        {"type": 3, "name": "Favorite_Artist", "value": {"url": str(fav_artist_image)}},
-                                        {"type": 1, "name": "Favorite_Artist_Name", "value": str(fav_artist)},
-                                        {"type": 1, "name": "Favorite_Song_Name", "value": str(fav_song)},
-                                        {"type": 3, "name": "Favorite_Song_Image", "value": {"url": str(fav_song_cover)}},
-                                        {"type": 1, "name": "Listening_Time_Value", "value": str(listening_time_str)},
-                                        {"type": 1, "name": "Longgest_Session_Time", "value": str(longest_str)}
-                                    ]
-                                }
-                            }
-                            
+                            now_playing = (
+                                {"title": track_name, "artist": artist_name, "cover": album_cover}
+                                if is_playing and item and track_id else None
+                            )
+                            widget_payload = await build_widget_payload(db_pool, account_id, now_playing)
+
                             success = await discord_service.update_discord_widget(discord_token, DISCORD_ID, discord_acc["provider_user_id"], widget_payload)
                             if success:
                                 state["last_widget_sync"] = now_t
-                                print(f"[BG] Account '{name}' | Successfully synced Discord Profile Widget (Song: {track_name}, Fav: {fav_song})")
+                                print(f"[BG] Account '{name}' | Successfully synced Discord Profile Widget (Song: {track_name})")
                 
                 # Update state for next cycle
                 state["last_track_id"] = track_id

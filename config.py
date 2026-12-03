@@ -29,6 +29,16 @@ DB_DATABASE = os.getenv("POSTGRES_DATABASE") or os.getenv("POSTGRESS_DATEBASE")
 DB_USER = os.getenv("POSTGRES_USER") or os.getenv("POSTGRESS_USER")
 DB_PASSWORD = os.getenv("POSTGRES_PASSWORD") or os.getenv("POSTGRESS_PASSWORD")
 
+# Timezone used to decide what a "day" is for listening streaks (IANA name, e.g. Asia/Kolkata)
+STATS_TIMEZONE = os.getenv("STATS_TIMEZONE", "UTC")
+
+# A pause shorter than this keeps the listening session open (seconds)
+SESSION_GRACE_SECONDS = int(os.getenv("SESSION_GRACE_SECONDS", 600))
+
+# Artist photo cache: one lookup per interval while idle; a 429 pauses it for the cooldown
+ARTIST_CACHE_INTERVAL_SECONDS = int(os.getenv("ARTIST_CACHE_INTERVAL_SECONDS", 60))
+ARTIST_CACHE_COOLDOWN_SECONDS = int(os.getenv("ARTIST_CACHE_COOLDOWN_SECONDS", 24 * 3600))
+
 # Scope setups
 DISCORD_SCOPE = "identify sdk.social_layer_presence"
 SPOTIFY_SCOPE = "user-read-private user-top-read user-read-recently-played user-read-currently-playing user-read-playback-state user-modify-playback-state"

@@ -1,4 +1,9 @@
 .env
 .venv
 __pycache__
-.pyc
+*.pyc
+.mcp.json
+discord-widget_db_data/
+discord-widget_db_data.tar.gz
+widgetdb*.zip
+widgetdb*.sql
