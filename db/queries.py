@@ -14,19 +14,30 @@ async def upsert_user(pool, discord_user_id: int):
     )
     return user_row["id"] if user_row else None
 
-async def upsert_oauth_account(pool, user_id, provider: str, provider_user_id: str, display_name: str, avatar_url: str):
+async def upsert_oauth_account(pool, user_id, provider: str, provider_user_id: str, display_name: str, avatar_url: str, is_premium: bool | None = None):
     """Inserts or updates an OAuth account linked to a user UUID and returns account ID."""
     account_row = await pool.fetchrow(
         """
-        INSERT INTO oauth_accounts (user_id, provider, provider_user_id, display_name, avatar_url)
-        VALUES ($1, $2, $3, $4, $5)
+        INSERT INTO oauth_accounts (user_id, provider, provider_user_id, display_name, avatar_url, is_premium)
+        VALUES ($1, $2, $3, $4, $5, $6)
         ON CONFLICT (provider, provider_user_id)
-        DO UPDATE SET display_name = EXCLUDED.display_name, avatar_url = EXCLUDED.avatar_url, updated_at = NOW()
+        DO UPDATE SET
+            display_name = EXCLUDED.display_name,
+            avatar_url = EXCLUDED.avatar_url,
+            is_premium = COALESCE(EXCLUDED.is_premium, oauth_accounts.is_premium),
+            updated_at = NOW()
         RETURNING id;
         """,
-        user_id, provider, provider_user_id, display_name, avatar_url
+        user_id, provider, provider_user_id, display_name, avatar_url, is_premium
     )
     return account_row["id"] if account_row else None
+
+async def update_spotify_premium_status(pool, account_id, is_premium: bool):
+    """Updates cached Spotify Premium status for an oauth_account."""
+    await pool.execute(
+        "UPDATE oauth_accounts SET is_premium = $2, updated_at = NOW() WHERE id = $1;",
+        account_id, is_premium
+    )
 
 async def upsert_oauth_tokens(pool, account_id, access_token: str, refresh_token: str, expires_at):
     """Encrypts and inserts/updates access and refresh tokens for an OAuth account."""
@@ -49,7 +60,7 @@ async def get_oauth_account(pool, user_id, provider: str):
         return None
     row = await pool.fetchrow(
         """
-        SELECT a.id, a.provider_user_id, a.display_name, a.avatar_url, t.access_token, t.refresh_token, t.expires_at
+        SELECT a.id, a.provider_user_id, a.display_name, a.avatar_url, a.is_premium, t.access_token, t.refresh_token, t.expires_at
         FROM oauth_accounts a
         JOIN oauth_tokens t ON a.id = t.account_id
         WHERE a.user_id = $1 AND a.provider = $2;

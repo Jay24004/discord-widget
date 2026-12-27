@@ -6,6 +6,23 @@ from routes.auth import login_discord, login_spotify, callback, logout
 from routes.dashboard import index
 from routes.tokens import refresh
 from routes.player import toggle, current
+from routes.room import (
+    join_page_handler,
+    create_room_handler,
+    join_room_handler,
+    view_room_handler,
+    room_state_handler,
+    room_search_handler,
+    room_add_track_handler,
+    room_add_many_handler,
+    room_move_track_handler,
+    room_remove_track_handler,
+    room_play_item_handler,
+    room_owner_skip_handler,
+    room_vote_skip_handler,
+    room_vote_remove_handler,
+    room_close_handler,
+)
 from services.background import start_background_tracker, stop_background_tracker
 from services.artist_cache import start_artist_cache, stop_artist_cache
 
@@ -54,6 +71,22 @@ def main():
     app.router.add_get('/logout', logout)
     app.router.add_post('/player/toggle', toggle)
     app.router.add_get('/player/current', current)
+
+    app.router.add_get('/join', join_page_handler)
+    app.router.add_post('/room/create', create_room_handler)
+    app.router.add_post('/room/join', join_room_handler)
+    app.router.add_get('/room/{code}', view_room_handler)
+    app.router.add_get('/room/{code}/state', room_state_handler)
+    app.router.add_get('/room/{code}/search', room_search_handler)
+    app.router.add_post('/room/{code}/queue', room_add_track_handler)
+    app.router.add_post('/room/{code}/queue/bulk', room_add_many_handler)
+    app.router.add_post('/room/{code}/queue/{item_id}/move', room_move_track_handler)
+    app.router.add_post('/room/{code}/queue/{item_id}/remove', room_remove_track_handler)
+    app.router.add_post('/room/{code}/queue/{item_id}/play', room_play_item_handler)
+    app.router.add_post('/room/{code}/queue/{item_id}/vote-remove', room_vote_remove_handler)
+    app.router.add_post('/room/{code}/skip', room_owner_skip_handler)
+    app.router.add_post('/room/{code}/vote-skip', room_vote_skip_handler)
+    app.router.add_post('/room/{code}/close', room_close_handler)
 
     web.run_app(app, host=HOST, port=PORT)
 

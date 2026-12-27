@@ -220,3 +220,70 @@ CREATE TABLE IF NOT EXISTS app_state (
     value TEXT,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- =====================================================
+-- SPOTIFY PREMIUM & MUSIC ROOMS
+-- =====================================================
+
+ALTER TABLE oauth_accounts ADD COLUMN IF NOT EXISTS is_premium BOOLEAN DEFAULT NULL;
+
+CREATE TABLE IF NOT EXISTS rooms (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code VARCHAR(16) NOT NULL UNIQUE,
+    owner_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    cooldown_seconds INTEGER NOT NULL DEFAULT 30,
+    vote_threshold INTEGER NOT NULL DEFAULT 2,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    current_track_id TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS room_queue (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    room_id UUID NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    track_id TEXT NOT NULL,
+    track_uri TEXT NOT NULL,
+    track_name TEXT NOT NULL,
+    artist_name TEXT NOT NULL,
+    album_cover TEXT,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    added_by_id TEXT NOT NULL,
+    added_by_name TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'queued',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS room_votes (
+    id BIGSERIAL PRIMARY KEY,
+    room_id UUID NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    target_type VARCHAR(20) NOT NULL,
+    target_id TEXT NOT NULL,
+    voter_id TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(room_id, target_type, target_id, voter_id)
+);
+
+CREATE TABLE IF NOT EXISTS room_cooldowns (
+    room_id UUID NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    participant_id TEXT NOT NULL,
+    last_added_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (room_id, participant_id)
+);
+
+CREATE TABLE IF NOT EXISTS room_participants (
+    room_id UUID NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    participant_id TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    is_owner BOOLEAN NOT NULL DEFAULT FALSE,
+    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (room_id, participant_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_rooms_code ON rooms(code);
+CREATE INDEX IF NOT EXISTS idx_rooms_owner ON rooms(owner_user_id);
+CREATE INDEX IF NOT EXISTS idx_room_queue_room ON room_queue(room_id, status, position);
+CREATE INDEX IF NOT EXISTS idx_room_votes_target ON room_votes(room_id, target_type, target_id);

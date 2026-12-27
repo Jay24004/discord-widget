@@ -46,7 +46,7 @@ async def cache_one_artist(db_pool, paused_until: float) -> float:
 
     if time.time() < paused_until:
         return paused_until
-    if rate_limiter.is_limited("spotify"):
+    if any(rate_limiter.is_limited(s) for s in (spotify_service.PLAYER, spotify_service.CATALOG)):
         # Someone else (the playback tracker) just got a 429 from Spotify
         return await _pause(db_pool, "Spotify rate limit is active")
 

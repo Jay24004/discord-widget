@@ -33,11 +33,11 @@ async def current(request):
     if not spotify_token:
         return web.json_response({"status": "error", "message": "Spotify not connected."}, status=401)
         
-    playback = await spotify_service.fetch_currently_playing(spotify_token)
+    playback = await spotify_service.get_playback(spotify_token)
     if not playback or not playback.get("is_playing"):
         return web.json_response({"is_playing": False})
         
-    item = playback.get("item", {})
+    item = playback.get("item") or {}
     title = item.get("name", "Unknown Track")
     artists = ", ".join([a.get("name") for a in item.get("artists", [])])
     images = item.get("album", {}).get("images", [])

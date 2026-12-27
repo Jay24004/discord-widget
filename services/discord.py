@@ -140,7 +140,6 @@ async def update_discord_widget(
         "Authorization": f"Bot {DISCORD_TOKEN}",
         "Content-Type": "application/json",
     }
-    print(widget_data)
     async with ClientSession() as session:
         try:
             async with session.patch(url, json=widget_data, headers=headers) as resp:
@@ -148,8 +147,10 @@ async def update_discord_widget(
                     return False
                 if resp.status in [200, 204]:
                     return True
-                err_text = await resp.text()
-                # Fallback to v9 API if v10 endpoint is experimental/unavailable
+                if resp.status != 404:
+                    print(f"[BG] Discord widget update failed (HTTP {resp.status}): {(await resp.text())[:300]}")
+                    return False
+                # Fallback to v9 API if the v10 endpoint is unavailable
                 url_v9 = f"https://discord.com/api/v9/applications/{application_id}/users/{user_id}/identities/0/profile"
                 async with session.patch(
                     url_v9, json=widget_data, headers=headers

@@ -1,102 +1,163 @@
-from templates.styles import CSS_STYLING
+import html
+from templates.styles import TOAST_SNIPPET, render_page
 from templates.helpers import (
     render_playback_widget_html,
-    render_db_stats_grid_html,
     render_recently_played_html,
     render_top_tracks_html
 )
+from templates.insights import render_listening_html, render_top_artists_html
 
-def render_dashboard(discord_account, spotify_account, db_stats=None, current_playback=None, top_tracks=None, recently_played=None):
-    # Discord Profile Badge (sensitive token displays removed)
-    d_name = discord_account.get("display_name", "Discord User")
-    d_avatar = discord_account.get("avatar_url") or "https://cdn.discordapp.com/embed/avatars/0.png"
-    
-    discord_badge = f"""
-    <div class="card" style="margin-bottom: 1rem;">
+DEFAULT_DISCORD_AVATAR = "https://cdn.discordapp.com/embed/avatars/0.png"
+
+
+def render_room_management_html(spotify_account, active_room):
+    join_link = '<a href="/join" class="btn">Join a room</a>'
+    if not (spotify_account and spotify_account.get("is_premium")):
+        return f"""
+        <section class="card flex-row">
+            <div>
+                <h2>Join a music room</h2>
+                <p>Add songs and vote with a room code and password.</p>
+            </div>
+            {join_link}
+        </section>
+        """
+
+    if active_room:
+        code = html.escape(active_room["code"])
+        return f"""
+        <section class="card flex-row">
+            <div>
+                <h2>{html.escape(active_room["name"])}</h2>
+                <p>Your room is open. Code <span class="room-code">{code}</span></p>
+            </div>
+            <div class="cluster">
+                <a href="/room/{code}" class="btn btn-spotify">Open room</a>
+                {join_link}
+                <form method="POST" action="/room/{code}/close" onsubmit="return confirm('Close this room for everyone?')">
+                    <button type="submit" class="btn btn-danger">Close room</button>
+                </form>
+            </div>
+        </section>
+        """
+
+    return f"""
+    <section class="card stack">
         <div class="flex-row">
-            <div style="display: flex; align-items: center; gap: 0.75rem;">
-                <img src="{d_avatar}" class="avatar">
-                <div>
-                    <div style="font-weight: 600;">{d_name}</div>
-                    <div style="font-size: 0.8rem; color: var(--accent-discord);">Discord Connected ✓</div>
+            <div>
+                <h2>Start a music room</h2>
+                <p>Share a queue. Guests can add songs without an account.</p>
+            </div>
+            {join_link}
+        </div>
+        <form method="POST" action="/room/create">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="room-name">Room name (optional)</label>
+                    <input class="input" id="room-name" name="name" maxlength="60">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="room-pwd">Password for guests</label>
+                    <input class="input" id="room-pwd" name="password" type="password" autocomplete="new-password" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="room-cd">Seconds between a guest's songs</label>
+                    <input class="input" id="room-cd" name="cooldown_seconds" type="number" min="0" max="600" value="30">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="room-votes">Votes to skip or remove</label>
+                    <input class="input" id="room-votes" name="vote_threshold" type="number" min="1" max="20" value="2">
                 </div>
             </div>
-            <a href="/logout" class="btn btn-secondary" style="padding: 0.4rem 0.8rem; font-size: 0.8rem;">Logout</a>
+            <button type="submit" class="btn btn-spotify">Start room</button>
+        </form>
+    </section>
+    """
+
+
+def _account(name, avatar, service: str) -> str:
+    if avatar:
+        picture = f'<img src="{html.escape(avatar)}" class="avatar" alt="">'
+    else:
+        picture = f'<div class="avatar avatar-initial" aria-hidden="true">{html.escape(name[:1].upper())}</div>'
+    return f"""
+    <div class="account">
+        {picture}
+        <div>
+            <div class="track-title">{html.escape(name)}</div>
+            <div class="muted">{service} connected</div>
         </div>
     </div>
     """
-    
-    # Spotify Profile Badge (sensitive token displays removed)
-    if spotify_account:
-        s_name = spotify_account.get("display_name", "Spotify User")
-        s_avatar = spotify_account.get("avatar_url") or "https://i.scdn.co/image/ab676161000051747806507024f2b9ff9ef233ec"
-        
-        spotify_badge = f"""
-        <div class="card" style="margin-bottom: 1.5rem; border-color: #1a6d36;">
-            <div class="flex-row">
-                <div style="display: flex; align-items: center; gap: 0.75rem;">
-                    <img src="{s_avatar}" class="avatar">
-                    <div>
-                        <div style="font-weight: 600;">{s_name}</div>
-                        <div style="font-size: 0.8rem; color: var(--accent-spotify);">Spotify Connected ✓</div>
-                    </div>
-                </div>
-                <button onclick="refreshProvider('spotify')" class="btn btn-secondary" style="padding: 0.4rem 0.8rem; font-size: 0.8rem;">Refresh Token</button>
-            </div>
-        </div>
-        """
-        
-        # Render insights if connected
-        playback_html = render_playback_widget_html(current_playback)
-        stats_html = render_db_stats_grid_html(db_stats)
-        recent_html = render_recently_played_html(recently_played)
-        top_html = render_top_tracks_html(top_tracks)
-        
-        lists_section = f'<div style="display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 1rem;">{top_html}{recent_html}</div>' if (top_html or recent_html) else ''
-        
-        content_section = f"{playback_html}{stats_html}{lists_section}"
-    else:
-        spotify_badge = """
-        <div class="card" style="margin-bottom: 1.5rem; border-style: dashed; text-align: center; padding: 2rem;">
-            <h3 style="margin-bottom: 0.5rem; color: var(--text-primary);">Link Your Spotify Account</h3>
-            <p>Connect Spotify to view your live playback controls, listening statistics, and top tracks.</p>
-            <a href="/login/spotify" class="btn btn-spotify" style="margin-top: 0.5rem;">Connect Spotify</a>
-        </div>
-        """
-        content_section = ""
 
-    return f"""
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Dashboard - Unified Auth</title>
-        {CSS_STYLING}
-    </head>
-    <body>
-        <div class="container">
-            <h1 style="margin-bottom: 1.5rem;">Overview</h1>
-            {discord_badge}
-            {spotify_badge}
-            {content_section}
-        </div>
-        <script>
-        async function refreshProvider(provider) {{
-            try {{
-                const res = await fetch(`/refresh/${{provider}}`);
-                const data = await res.json();
-                if (data.status === 'success') {{
-                    alert(data.message || `${{provider.toUpperCase()}} token refreshed successfully!`);
-                }} else {{
-                    alert(`Failed to refresh: ${{data.error || 'Unknown error'}}. Starting automatic re-authentication...`);
-                    window.location.href = `/login/${{provider}}`;
-                }}
-            }} catch (err) {{
-                alert('Error connecting to refresh endpoint');
+
+def render_dashboard(discord_account, spotify_account, db_stats=None, current_playback=None, top_tracks=None, recently_played=None, active_room=None, playback_notice=None, insights=None):
+    accounts = _account(
+        discord_account.get("display_name") or "Discord user",
+        discord_account.get("avatar_url") or DEFAULT_DISCORD_AVATAR,
+        "Discord",
+    )
+
+    if spotify_account:
+        accounts += _account(
+            spotify_account.get("display_name") or "Spotify user",
+            spotify_account.get("avatar_url"),
+            "Spotify",
+        )
+        refresh_button = '<button type="button" id="refresh-btn" class="btn" onclick="refreshSpotify()">Refresh Spotify connection</button>'
+        lists = (
+            render_top_artists_html(insights)
+            + render_top_tracks_html(top_tracks)
+            + render_recently_played_html(recently_played)
+        )
+        content = (
+            render_playback_widget_html(current_playback, playback_notice)
+            + render_room_management_html(spotify_account, active_room)
+            + render_listening_html(db_stats, insights)
+            + (f'<div class="two-up">{lists}</div>' if lists else "")
+        )
+    else:
+        refresh_button = ""
+        content = """
+        <section class="card stack">
+            <h2>Connect Spotify</h2>
+            <p>See what's playing, control playback and track your listening stats.</p>
+            <a href="/login/spotify" class="btn btn-spotify">Connect Spotify</a>
+        </section>
+        """
+
+    return render_page("Dashboard - Unified Auth", f"""
+    {TOAST_SNIPPET}
+    <main class="container">
+        <header class="page-header stack">
+            <h1>Overview</h1>
+            <div class="flex-row">
+                <div class="cluster" style="gap: 1.75rem;">{accounts}</div>
+                <div class="cluster">
+                    {refresh_button}
+                    <a href="/logout" class="btn">Log out</a>
+                </div>
+            </div>
+        </header>
+        {content}
+    </main>
+    <script>
+    async function refreshSpotify() {{
+        const btn = document.getElementById('refresh-btn');
+        btn.disabled = true;
+        try {{
+            const data = await (await fetch('/refresh/spotify')).json();
+            if (data.status === 'success') {{
+                showToast('Spotify connection refreshed');
+            }} else {{
+                showToast('Spotify needs you to sign in again. Redirecting...');
+                setTimeout(() => {{ window.location.href = '/login/spotify'; }}, 1500);
             }}
+        }} catch (err) {{
+            showToast('Could not reach the server. Check your connection.');
+        }} finally {{
+            btn.disabled = false;
         }}
-        </script>
-    </body>
-    </html>
-    """
+    }}
+    </script>
+    """)

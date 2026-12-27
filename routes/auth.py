@@ -177,7 +177,8 @@ async def callback(request):
         spotify_name = profile.get("display_name")
         images = profile.get("images", [])
         avatar_url = images[0].get("url") if images else ""
-        _log_auth(f"Spotify callback: profile received for user_id={spotify_uid}")
+        is_premium = spotify_service.is_premium_profile(profile)
+        _log_auth(f"Spotify callback: profile received for user_id={spotify_uid} (product={profile.get('product')!r}, is_premium={is_premium})")
 
         try:
             _log_auth("Spotify callback: storing account and tokens")
@@ -190,6 +191,7 @@ async def callback(request):
                         str(spotify_uid),
                         spotify_name,
                         avatar_url,
+                        is_premium=is_premium,
                     )
 
                     expires_at = datetime.now(timezone.utc) + timedelta(

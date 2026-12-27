@@ -1,97 +1,89 @@
-from templates.styles import CSS_STYLING
+import html
+from templates.styles import render_page
+
+
+def _join_form(prefix: str, code: str = "", autofocus: bool = False) -> str:
+    # Focus whichever field still needs filling in
+    code_focus = " autofocus" if autofocus and not code else ""
+    pwd_focus = " autofocus" if autofocus and code else ""
+    return f"""
+    <form method="POST" action="/room/join">
+        <div class="form-group">
+            <label class="form-label" for="{prefix}-code">Room code</label>
+            <input class="input input-code" id="{prefix}-code" name="code" value="{html.escape(code)}" placeholder="For example, A7K9P2" maxlength="16" autocomplete="off" required{code_focus}>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="{prefix}-pwd">Room password</label>
+            <input class="input" id="{prefix}-pwd" name="password" type="password" autocomplete="off" required{pwd_focus}>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="{prefix}-name">Nickname (optional)</label>
+            <input class="input" id="{prefix}-name" name="nickname" placeholder="Guest" maxlength="30">
+        </div>
+        <button type="submit" class="btn btn-spotify btn-block">Join room</button>
+    </form>
+    """
+
+
+def _message_page(title: str, body: str) -> str:
+    return render_page(title, f'<main class="center-page"><div class="card stack">{body}</div></main>')
+
 
 def render_login_page():
-    return f"""
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Login - Unified Auth</title>
-        {CSS_STYLING}
-    </head>
-    <body>
-        <div class="container" style="display: flex; justify-content: center; align-items: center; min-height: 80vh;">
-            <div class="card" style="max-width: 400px; width: 100%; text-align: center;">
-                <h1 style="margin-bottom: 0.5rem;">Unified Auth Portal</h1>
-                <p>Connect your Discord account to get started.</p>
-                <div style="margin-top: 1.5rem;">
-                    <a href="/login/discord" class="btn btn-discord" style="display: block; width: 100%;">Connect with Discord</a>
+    return render_page("Sign in - Unified Auth", f"""
+    <main class="container center-page">
+        <div class="two-up" style="width: 100%; max-width: 860px;">
+            <section class="card stack">
+                <h1>Show what you're playing on Discord</h1>
+                <p>Connect Discord, then Spotify, to keep your profile widget in sync and see your listening stats.</p>
+                <a href="/login/discord" class="btn btn-discord btn-block">Connect Discord</a>
+            </section>
+            <section class="card stack">
+                <div>
+                    <h2>Join a music room</h2>
+                    <p>No account needed. Add songs and vote with a room code.</p>
                 </div>
-            </div>
+                {_join_form("login-join")}
+            </section>
         </div>
-    </body>
-    </html>
-    """
+    </main>
+    """)
+
+
+def render_join_page(code: str = "", room_name: str | None = None, error: str | None = None):
+    heading = f"Join {html.escape(room_name)}" if room_name else "Join a music room"
+    err_html = f'<div class="alert-error" role="alert">{html.escape(error)}</div>' if error else ""
+    return _message_page("Join room - Unified Auth", f"""
+        <div>
+            <h1>{heading}</h1>
+            <p>No account needed. Ask the host for the password.</p>
+        </div>
+        {err_html}
+        {_join_form("join", code or "", autofocus=True)}
+        <a href="/" class="btn btn-block">Back to home</a>
+    """)
+
 
 def render_error(error_message):
-    return f"""
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Error - Unified Auth</title>
-        {CSS_STYLING}
-    </head>
-    <body>
-        <div class="container" style="display: flex; justify-content: center; align-items: center; min-height: 80vh;">
-            <div class="card" style="max-width: 500px; width: 100%; border-color: var(--error-color);">
-                <h2 style="color: var(--error-color); margin-bottom: 0.5rem;">Authentication Error</h2>
-                <p style="color: var(--text-primary); word-break: break-word;">{error_message}</p>
-                <div style="margin-top: 1.5rem;">
-                    <a href="/" class="btn btn-secondary">Return Home</a>
-                </div>
-            </div>
-        </div>
-    </body>
-    </html>
-    """
+    return _message_page("Error - Unified Auth", f"""
+        <h1>That didn't work</h1>
+        <p style="overflow-wrap: anywhere;">{html.escape(str(error_message))}</p>
+        <a href="/" class="btn">Back to home</a>
+    """)
+
 
 def render_config_needed(missing):
-    missing_items = "".join([f"<li><code>{item}</code></li>" for item in missing])
-    return f"""
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Configuration Required</title>
-        {CSS_STYLING}
-    </head>
-    <body>
-        <div class="container" style="display: flex; justify-content: center; align-items: center; min-height: 80vh;">
-            <div class="card" style="max-width: 500px; width: 100%; border-color: #f5a623;">
-                <h2 style="color: #f5a623; margin-bottom: 0.5rem;">Configuration Required</h2>
-                <p>The following environment variables are missing or incomplete in your <code>.env</code> file:</p>
-                <ul style="margin: 1rem 0 1.5rem 1.5rem; color: var(--text-primary);">
-                    {missing_items}
-                </ul>
-                <p style="font-size: 0.9rem;">Please update your <code>.env</code> file and restart the server.</p>
-            </div>
-        </div>
-    </body>
-    </html>
-    """
+    missing_items = "".join(f"<li><code>{html.escape(item)}</code></li>" for item in missing)
+    return _message_page("Configuration needed", f"""
+        <h1>Configuration needed</h1>
+        <p>Add these variables to your <code>.env</code> file, then restart the server:</p>
+        <ul style="padding-left: 1.25rem;">{missing_items}</ul>
+    """)
+
 
 def render_db_error(message):
-    return f"""
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Database Error</title>
-        {CSS_STYLING}
-    </head>
-    <body>
-        <div class="container" style="display: flex; justify-content: center; align-items: center; min-height: 80vh;">
-            <div class="card" style="max-width: 500px; width: 100%; border-color: var(--error-color);">
-                <h2 style="color: var(--error-color); margin-bottom: 0.5rem;">Database Connection Error</h2>
-                <p style="color: var(--text-primary); word-break: break-word;">{message}</p>
-                <p style="font-size: 0.9rem; margin-top: 1rem;">Please check your PostgreSQL settings in <code>.env</code> and verify the database is running.</p>
-            </div>
-        </div>
-    </body>
-    </html>
-    """
+    return _message_page("Database error", f"""
+        <h1>Can't reach the database</h1>
+        <p style="overflow-wrap: anywhere;">{html.escape(str(message))}</p>
+        <p>Check the PostgreSQL settings in <code>.env</code> and make sure the database is running.</p>
+    """)
